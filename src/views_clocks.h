@@ -183,6 +183,7 @@ static void readout(Adafruit_GFX &t, int x, int y, const char *s, int w, int h) 
 }
 struct Dsky {
   const char *title = "";
+  const char *when = "";  // the time, above the title when given
   int prog = 0, verb = 16, noun = 0;
   long value[3] = {};
   bool have[3] = {};
@@ -195,10 +196,11 @@ static void dskyTag(Adafruit_GFX &t, int cx, int y, const char *s) {
 static void dskyDraw(Adafruit_GFX &t, const Frame &f, const Dsky &d, const char *foot) {
   t.fillScreen(SKY);
   themeRim(t);
-  char title[24];
+  char title[32];
   strlcpy(title, d.title, sizeof(title));
   for (char *c = title; *c; c++) *c = toupper(*c);
-  center(t, title, 30, nullptr, GOLD);
+  if (d.when[0]) center(t, d.when, 21, nullptr, INK);
+  center(t, title, d.when[0] ? 31 : 30, nullptr, GOLD);
   const bool busy = !f.ms || (f.ms / 700) % 3 == 0;
   t.fillRect(70, 40, 38, 24, busy ? INK : RING);
   center(t, "COMP", 51, nullptr, SKY, 89);

@@ -100,7 +100,7 @@ function tab(name){
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===name));
   $('savebar').hidden=name==='home'||name==='wifi';
 }
-const THEMES=['Stars on midnight blue.','A spacecraft instrument display.','Midnight blue and gold with serif lettering.','Inked chart on cream. Red and amber colors use Deep Space.','Clean lines, black space and white.','Cream and orange instrument panel. Red and amber colors use Deep Space.','The sky colors follow your sunrise and sunset.','Left shows the computer clock. Right shows the numbers for each screen, after a few seconds of status lamps.'];
+const THEMES=['Stars on midnight blue.','A spacecraft instrument display.','Midnight blue and gold with serif lettering.','Inked chart on cream. Red and amber colors use Deep Space.','Clean lines, black space and white.','Cream and orange instrument panel. Red and amber colors use Deep Space.','The sky colors follow your sunrise and sunset.','Left is the computer with the time and figures for each screen. Right is a spacecraft window looking out on it.'];
 function showParts(){$('themeNote').textContent=THEMES[$('theme').value];$('rotWrap').hidden=$('view').value!=='4';$('nightWrap').hidden=!$('nightOn').checked}
 function fill(d){
   for(const k of PLAIN)$(k).value=d[k];

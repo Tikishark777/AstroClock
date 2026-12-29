@@ -260,9 +260,15 @@ static void scoreLeft(Adafruit_GFX &t, const Frame &f);
 static void meteorLeft(Adafruit_GFX &t, const Frame &f);
 static void auroraLeft(Adafruit_GFX &t, const Frame &f);
 static void planetLeft(Adafruit_GFX &t, const Frame &f);
+static void agcData(Adafruit_GFX &t, int view, const Frame &f);
+static void agcLamps(Adafruit_GFX &t, const Frame &f);
 static void drawLeft(Adafruit_GFX &t, int view, const Frame &f) {
   char a[48], b[32];
-  if (THEME == THEME_AGC) { agcClock(t, f); return; }
+  if (THEME == THEME_AGC) {  // the computer: status lamps, then the time and figures
+    if (f.lampPage) agcLamps(t, f);
+    else agcData(t, f.lookUp ? VIEW_RADAR : view, f);
+    return;
+  }
   if (view == VIEW_RADAR) {
     const bool have = f.lead >= 0 && f.sat[f.lead].ok;
     leftFrame(t, f, have ? f.satName[f.lead] : "SATELLITES");
@@ -613,14 +619,18 @@ static void drawPlanets(Adafruit_GFX &t, const Frame &f) {
     t.print(SHORT[i]);
   }
 }
+#include "views_window.h"
+
 static void drawRight(Adafruit_GFX &t, int view, const Frame &f) {
-  if (THEME == THEME_AGC) {
-    if (f.lampPage || f.lookUp) agcLamps(t, f);
-    else agcData(t, view, f);
-    return;
-  }
+  // The Apollo windows look out on the same scenes as Deep Space.
+  const bool window = THEME == THEME_AGC;
+  if (window) useTheme(THEME_SPACE);
   if (f.lookUp) view = VIEW_RADAR;
-  if (view == VIEW_RADAR) drawRadar(t, f);
+  if (window && view == VIEW_RADAR) windowRadar(t, f);
+  else if (window && view == VIEW_PASS) windowPass(t, f);
+  else if (window && view == VIEW_MOON) windowMoon(t, f);
+  else if (window && view == VIEW_WEATHER) windowWeather(t, f);
+  else if (view == VIEW_RADAR) drawRadar(t, f);
   else if (view == VIEW_PASS) drawPassPath(t, f);
   else if (view == VIEW_MOON) drawMoon(t, f);
   else if (view == VIEW_SUN) drawSun(t, f);
@@ -636,5 +646,9 @@ static void drawRight(Adafruit_GFX &t, int view, const Frame &f) {
     const bool on = !f.ms || (f.ms / 600) % 2 == 0;
     t.fillRoundRect(62, 34, 116, 26, 13, on ? GOLD : SKY);
     center(t, "LOOK UP!", 53, &FreeSansBold9pt7b, on ? SKY : GOLD);
+  }
+  if (window) {
+    windowFrame(t);
+    useTheme(THEME_AGC);
   }
 }

@@ -46,7 +46,9 @@ Venus and Mercury show their real phase and Saturn its real ring tilt. Surface d
 
 ### The Apollo computer
 
-It recreates the look of the display unit. It does not run the original Apollo software. The left screen is the clock (VERB 16 NOUN 36: hours, minutes, seconds). The right screen shows each view as three numbers with labels, after a few seconds of status lamps. Only NOUN 36 follows the real computer; the other noun numbers are decoration.
+It recreates the look of the display unit. It does not run the original Apollo software. The left screen is the computer: the time, then three figures matching whatever is on the right. The right screen is a spacecraft window that follows your rotation: the Moon with a landing scale, planets through a porthole, weather above the Earth, and satellites in a tracking sight. If the left screen is set to always show the clock, it shows VERB 16 NOUN 36 (hours, minutes, seconds) and no figures.
+
+The status lamps show on the left for a few seconds as each screen starts.
 
 | Lamp | Lights when |
 | --- | --- |

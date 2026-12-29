@@ -147,6 +147,8 @@ static void agcData(Adafruit_GFX &t, int view, const Frame &f) {
   Dsky d;
   char foot[32] = "";
   d.prog = view;
+  char when[12];
+  shortTime(when, sizeof(when), f.now, f.look);
   if (view == VIEW_RADAR) {
     const bool have = f.lead >= 0 && f.sat[f.lead].ok;
     d.title = have ? f.satName[f.lead] : "SATELLITES";
@@ -174,14 +176,14 @@ static void agcData(Adafruit_GFX &t, int view, const Frame &f) {
     put(d, 2, "TO NEW", lround((f.newMoon - f.now) / 86400.0), f.newMoon > 0);
     strlcpy(foot, f.moon.name, sizeof(foot));
   } else if (view == VIEW_PLANETS) {
-    d.title = "PLANET HEIGHTS";
+    d.title = "PLANETS";
     d.noun = 62;
     put(d, 0, "VENUS", lround(f.body[astro::VENUS].alt));
     put(d, 1, "MARS", lround(f.body[astro::MARS].alt));
     put(d, 2, "JUPITER", lround(f.body[astro::JUPITER].alt));
     strlcpy(foot, "DEGREES UP", sizeof(foot));
   } else if (view == VIEW_SUN || view == VIEW_HORIZON) {
-    d.title = view == VIEW_SUN ? "THE SUN" : "SOLAR HORIZON";
+    d.title = view == VIEW_SUN ? "THE SUN" : "DAYLIGHT";
     d.noun = view == VIEW_SUN ? 38 : 39;
     if (view == VIEW_SUN) {
       put(d, 0, "RISE", clockDigits(f.sunRise), f.sunRise > 0);
@@ -246,6 +248,9 @@ static void agcData(Adafruit_GFX &t, int view, const Frame &f) {
     put(d, 2, "IN VIEW", f.skymap.visible, have);
     if (have) snprintf(foot, sizeof(foot), "FACE %s", astro::compass(f.skymap.az));
   }
+  // The time sits above the title; the address shows below just after starting.
+  d.when = when;
+  if (f.address[0]) strlcpy(foot, f.address, sizeof(foot));
   for (char *c = foot; *c; c++) *c = toupper(*c);
   dskyDraw(t, f, d, foot);
 }

@@ -1,6 +1,6 @@
 {
   "name": "Astro Clock - Satellites, Moon, Planets & Clock",
-  "version": "0.9.1",
+  "version": "0.9.3",
   "new_install_prompt_erase": true,
   "builds": [
     {

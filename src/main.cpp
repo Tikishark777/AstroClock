@@ -1,5 +1,5 @@
 /*
- * Astro Clock v0.9.1 - satellites, Moon, planets, sky forecasts and a clock on two round screens.
+ * Astro Clock v0.9.3 - satellites, Moon, planets, sky forecasts and a clock on two round screens.
  * John Christensen (@Tikishark777). MIT License.
  * Pin layout follows GulfCoastMaker's SkyOrb.
  * Data: CelesTrak orbit data, Open-Meteo forecasts,
@@ -18,13 +18,14 @@
 #include <ArduinoJson.h>
 #include <time.h>
 #include "band_canvas.h"
+#include "changed_tiles.h"
 #include "astro.h"
 #include "sats.h"
 #include "views.h"
 #include "web_ui.h"
 
-static const char VERSION[] = "0.9.1";
-static const char AGENT[] = "AstroClock/0.9.1 (+https://github.com/Tikishark777/AstroClock)";
+static const char VERSION[] = "0.9.3";
+static const char AGENT[] = "AstroClock/0.9.3 (+https://github.com/Tikishark777/AstroClock)";
 
 struct Settings {
   String site = "Seattle, WA", ssid, password;
@@ -76,6 +77,9 @@ static const char *satLabel(const Settings &s, int i) { return i < BUILT_IN ? SA
 
 // ==== Drawing ====
 static BandCanvas band;
+// On the pale themes only changed tiles are sent, which stops them blinking.
+static bool partialRedraw = false;
+static TileMemory leftTiles, rightTiles;
 static int brightness = 100, colourScheme = 0;
 static int tiltLeft = 0, tiltRight = 0;
 static constexpr int TILT_MAX = 10, TILT_STRIP = 24, TILT_WINDOW = 3 * TILT_STRIP;
@@ -99,6 +103,21 @@ static inline void finishPixels(uint16_t *px, int count) {
 }
 // Strip-by-strip drawing turned about the centre of the screen. The last three
 // strips are kept so that each finished row can be sampled from them.
+static void sendStrip(Adafruit_GC9A01A &tft, int top, uint16_t *px, int rows) {
+  TileMemory &memory = &tft == &leftTft ? leftTiles : rightTiles;
+  if (!partialRedraw) {
+    memory.known = false;  // the screen no longer matches the fingerprints
+    tft.drawRGBBitmap(0, top, px, BandCanvas::SIZE, rows);
+    return;
+  }
+  changedTiles(memory, px, top, rows, [&](int x, int y, int w, int h) {
+    tft.startWrite();
+    tft.setAddrWindow(x, y, w, h);
+    for (int r = 0; r < h; r++) tft.writePixels(px + (y - top + r) * BandCanvas::SIZE + x, w);
+    tft.endWrite();
+  });
+  if (top + rows >= BandCanvas::SIZE) memory.known = true;
+}
 template <typename Draw>
 static void presentTilted(Adafruit_GC9A01A &tft, Draw draw, int degrees) {
   const int SIZE = BandCanvas::SIZE, ROWS = BandCanvas::ROWS;
@@ -128,7 +147,7 @@ static void presentTilted(Adafruit_GC9A01A &tft, Draw draw, int degrees) {
       }
       if (row % ROWS == ROWS - 1) {
         finishPixels(out, SIZE * ROWS);
-        tft.drawRGBBitmap(0, row - ROWS + 1, out, SIZE, ROWS);
+        sendStrip(tft, row - ROWS + 1, out, ROWS);
       }
     }
   }
@@ -141,7 +160,7 @@ static void present(Adafruit_GC9A01A &tft, Draw draw) {
     band.startBand(top);
     draw(band);
     finishPixels(band.pixels(), BandCanvas::SIZE * BandCanvas::ROWS);
-    tft.drawRGBBitmap(0, top, band.pixels(), BandCanvas::SIZE, BandCanvas::ROWS);
+    sendStrip(tft, top, band.pixels(), BandCanvas::ROWS);
   }
 }
 
@@ -853,6 +872,10 @@ static void updateScreens() {
   struct tm local;
   localtime_r(&now, &local);
   useTheme(theme, sunAlt, local.tm_hour < 12);
+  partialRedraw = lightTheme(theme);
+  // Send everything now and then, in case a screen ever picked up a glitch.
+  static uint32_t wholeAt = 0;
+  if (ms - wholeAt >= 600000UL) { wholeAt = ms; leftTiles.known = rightTiles.known = false; }
   f.look.theme = theme;
   static int figureTurn = 0;
   static uint32_t figureAt = 0;
@@ -931,7 +954,7 @@ static void updateScreens() {
   static uint32_t viewAt = 0;
   static bool lampsShown = false;
   if (view != lastView) viewAt = ms;
-  f.lampPage = theme == THEME_AGC && (ms - viewAt) % (s.rotateSeconds * 1000UL) < 5000UL;
+  f.lampPage = theme == THEME_AGC && ms - viewAt < 3000UL;
   const bool lampFlip = f.lampPage != lampsShown;
   lampsShown = f.lampPage;
   f.lamps = (downloadingNow ? LAMP_UPLINK : 0) |
@@ -942,10 +965,10 @@ static void updateScreens() {
   const bool live = view == VIEW_RADAR || view == VIEW_PASS || f.lookUp;
   const bool heavy = view == VIEW_SUN || view == VIEW_CLOSEUP || view == VIEW_AURORA;
   const uint32_t every = !s.motion ? (live ? 1000UL : 20000UL) : (view == VIEW_PASS || view == VIEW_METEORS || f.lookUp) ? 200UL : heavy ? 500UL : 300UL;
-  const bool drawRightNow = lampFlip || force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
+  const bool drawRightNow = force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
   const bool ticking = (s.leftMode == 0 && (view == VIEW_PASS || view == VIEW_RADAR || view == VIEW_HORIZON)) ||
                        theme == THEME_AGC || (s.leftMode == 1 && (theme == THEME_HUD || theme == THEME_MINIMAL));
-  const bool drawLeftNow = force || relight || view != lastView ||
+  const bool drawLeftNow = force || relight || lampFlip || view != lastView ||
                            ((uint32_t)now != lastSecond && (ticking || now % 60 == 0 || ms - lastLeft >= 5000));
   if (!drawRightNow && !drawLeftNow) return;
   f.address[0] = 0;
