@@ -1,0 +1,68 @@
+# Astro Clock
+
+Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Moon and the planets.
+
+It runs on an ESP32 with two round 1.28 inch displays, and you set it up from your phone. There is no app to install and no account to create.
+
+**[Install it from your browser](https://tikishark777.github.io/AstroClock/)**
+
+## What it shows
+
+| View | Left screen | Right screen |
+| --- | --- | --- |
+| Sky radar | Height, speed and distance of the highest satellite | You at the centre, satellites crossing your sky |
+| Next visible pass | Countdown, start time, height and cloud cover | The path across the sky and where to look |
+| The Moon | Phase, percent lit, rise and set, next new or full moon | A large Moon |
+| Planets | Planets above your horizon now | The planets around the Sun |
+
+Pick one view or let them rotate. The left screen can stay a space clock instead.
+
+It follows the Space Station, Tiangong, Hubble, Envisat, Terra and Landsat 9, plus one satellite of your choice. When one you could see is overhead, the right screen flashes **LOOK UP!**
+
+Also: full color, amber or night red, 12 or 24 hour time, night mode and screen alignment.
+
+## Parts
+
+| Part | Notes |
+| --- | --- |
+| [30-pin ESP32 dev board](https://www.amazon.com/dp/B0DF2YJSHN) | ESP-WROOM-32 |
+| [Two GC9A01 round 1.28" displays](https://www.amazon.com/dp/B0B7TFRNN1) | 240 x 240, 7 pin |
+| [30-pin ESP32 GPIO breakout board](https://www.amazon.com/dp/B0BNQ85GF3) | Screw terminals, so no soldering. Needed for the TikiShark case |
+| Jumper wires or soldered leads | To connect the displays |
+| USB cable | It has to carry data, not just power |
+
+## Wiring
+
+| Display pin | Left (clock) | Right (sky) |
+| --- | --- | --- |
+| GND | GND | GND |
+| VCC | 3.3V | 3.3V |
+| SCL | GPIO 18 | GPIO 18 (shared) |
+| SDA | GPIO 23 | GPIO 23 (shared) |
+| RES | GPIO 21 | GPIO 4 |
+| DC | GPIO 17 (TX2) | GPIO 2 |
+| CS | GPIO 16 (RX2) | GPIO 5 |
+
+## Setting it up
+
+1. Open the [install page](https://tikishark777.github.io/AstroClock/) in Chrome or Edge on a computer, plug in the ESP32 and press the install button.
+2. The right screen shows a password. On your phone, join the Wi-Fi network **AstroClock-Setup** with it.
+3. Go to `http://192.168.4.1` if the setup page does not open by itself.
+4. On the Wi-Fi tab, choose your home network (2.4 GHz only) and enter its password.
+5. Back on your home Wi-Fi, open the address the clock shows, or try `http://astroclock.local`.
+6. On the Location tab, search for your town and press Save.
+
+The first pass prediction can take a few minutes.
+
+## Good to know
+
+- Pass times are predictions. The Space Station sometimes changes its orbit.
+- Orbit data is fetched about twice a day, within CelesTrak's usage policy, and kept through restarts. Data older than 14 days is not used.
+- Forgot the page password? Hold the BOOT button for five seconds.
+- Never look at the Sun to find anything near it.
+
+## Data and credits
+
+Orbit data from [CelesTrak](https://celestrak.org/). Satellite math by [Hopperpop's SGP4 library](https://github.com/Hopperpop/Sgp4-Library) (MIT, in `lib/Sgp4`). Sun, Moon and planets follow Paul Schlyter's published formulas. Weather from [Open-Meteo](https://open-meteo.com/), place search from [OpenStreetMap](https://www.openstreetmap.org/copyright). Your location is sent to the weather and search services.
+
+Created by John Christensen ([@Tikishark777](https://github.com/Tikishark777)), [MIT license](LICENSE). The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The TikiShark clock case is my own design.
