@@ -13,7 +13,8 @@ static const char *const BODY_NAMES[BODY_COUNT] = {"Sun", "Moon", "Mercury", "Ve
 
 struct Position {
   double alt = 0, az = 0;       // degrees, azimuth from north through east
-  double lon = 0;               // geocentric ecliptic longitude
+  double lon = 0, lat = 0;      // geocentric ecliptic longitude and latitude
+  double dist = 0;              // from Earth: AU (Earth radii for the Moon)
   double helioLon = 0, helioR = 0;  // planets only
 };
 
@@ -95,6 +96,8 @@ static Position position(Body b, time_t t, double latDeg, double lonDeg) {
     z = r * sin(lat * D2R);
   }
   p.lon = wrap360(atan2(y, x) * R2D);
+  p.lat = atan2(z, hypot(x, y)) * R2D;
+  p.dist = sqrt(x * x + y * y + z * z);
   const double ecl = (23.4393 - 3.563e-7 * d) * D2R;
   const double ye = y * cos(ecl) - z * sin(ecl), ze = y * sin(ecl) + z * cos(ecl);
   const double ra = atan2(ye, x), dec = atan2(ze, hypot(x, ye));
@@ -157,6 +160,16 @@ static time_t nextPhase(time_t from, double target) {
     ga = gb;
   }
   return 0;
+}
+// How much of Mercury or Venus is sunlit as seen from here, 0..1.
+static double litFraction(const Position &planet, const Position &sun) {
+  const double r = planet.helioR, d = planet.dist, R = sun.dist;
+  return (1.0 + (r * r + d * d - R * R) / (2.0 * r * d)) / 2.0;
+}
+// How far Saturn's rings are tipped toward us, in degrees.
+static double ringTilt(const Position &saturn) {
+  const double i = 28.06 * D2R, node = 169.89 * D2R, l = saturn.lon * D2R, b = saturn.lat * D2R;
+  return asin(sin(i) * cos(b) * sin(l - node) - cos(i) * sin(b)) * R2D;
 }
 static inline const char *compass(double az) {
   static const char *const P[8] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};

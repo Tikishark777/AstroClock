@@ -16,6 +16,8 @@ public:
     top_=top;rows_=rows;target_=target;memset(target_,0,(size_t)rows*SIZE*2);
   }
   uint16_t *pixels(){return buffer_;}
+  // Lets heavy drawing skip rows outside the strip being drawn.
+  bool has(int y) const {return y>=top_&&y<top_+rows_;}
   void drawPixel(int16_t x,int16_t y,uint16_t color) override {
     if(x<0||x>=SIZE||y<top_||y>=top_+rows_)return;
     target_[(y-top_)*SIZE+x]=color;

@@ -1,5 +1,5 @@
 /*
- * Astro Clock v1.0.0 - satellites, Moon, planets and a clock on two round screens.
+ * Astro Clock v1.1.0 - satellites, Moon, planets and a clock on two round screens.
  * John Christensen (@Tikishark777). MIT License.
  * Pin layout follows GulfCoastMaker's SkyOrb.
  * Data: CelesTrak orbit data, Open-Meteo forecasts, OpenStreetMap place search.
@@ -22,13 +22,14 @@
 #include "views.h"
 #include "web_ui.h"
 
-static const char VERSION[] = "1.0.0";
-static const char AGENT[] = "AstroClock/1.0.0 (+https://github.com/Tikishark777/AstroClock)";
+static const char VERSION[] = "1.1.0";
+static const char AGENT[] = "AstroClock/1.1.0 (+https://github.com/Tikishark777/AstroClock)";
 
 struct Settings {
   String site = "Seattle, WA", ssid, password;
   double lat = 47.6062, lon = -122.3321;
-  int view = VIEW_ROTATE, rotation = (1 << VIEW_COUNT) - 1, rotateSeconds = 20;
+  int view = VIEW_ROTATE, rotation = ALL_VIEWS, rotateSeconds = 20;
+  int theme = THEME_SPACE, closeup = 0;  // 0 tours the planets, else one of them
   int leftMode = 0;  // 0 follows the right screen, 1 space clock
   int tzStyle = 0, scheme = 0;
   bool clock24 = false, leadingZero = false, motion = true, lookUp = true;
@@ -190,6 +191,7 @@ static void savePrefs() {
   prefs.putDouble("lat", s.lat); prefs.putDouble("lon", s.lon);
   prefs.putInt("view", s.view); prefs.putInt("rotation", s.rotation); prefs.putInt("period", s.rotateSeconds);
   prefs.putInt("left", s.leftMode); prefs.putInt("scheme", s.scheme); prefs.putInt("date", s.dateStyle);
+  prefs.putInt("theme", s.theme); prefs.putInt("closeup", s.closeup);
   prefs.putBool("clock24", s.clock24); prefs.putBool("leadzero", s.leadingZero); prefs.putBool("motion", s.motion);
   prefs.putBool("lookup", s.lookUp); prefs.putUInt("ownsat", s.ownSat); prefs.putString("ownname", s.ownName);
   prefs.putBool("night", s.nightOn); prefs.putInt("nstart", s.nightStart); prefs.putInt("nend", s.nightEnd);
@@ -205,8 +207,12 @@ static void loadPrefs() {
   Settings &s = settings;
   s.site = prefs.getString("site", s.site); s.ssid = prefs.getString("ssid", ""); s.password = prefs.getString("password", "");
   s.lat = prefs.getDouble("lat", s.lat); s.lon = prefs.getDouble("lon", s.lon);
-  s.view = constrain(prefs.getInt("view", s.view), 0, (int)VIEW_ROTATE);
-  s.rotation = prefs.getInt("rotation", s.rotation) & ((1 << VIEW_COUNT) - 1);
+  s.view = constrain(prefs.getInt("view", s.view), 0, VIEW_END - 1);
+  s.rotation = prefs.getInt("rotation", s.rotation) & ALL_VIEWS;
+  // Coming from 1.0, add the new Sun and close-up screens to the rotation.
+  if (!prefs.isKey("theme")) s.rotation |= (1 << VIEW_SUN) | (1 << VIEW_CLOSEUP);
+  s.theme = constrain(prefs.getInt("theme", 0), 0, THEME_COUNT - 1);
+  s.closeup = constrain(prefs.getInt("closeup", 0), 0, 5);
   s.rotateSeconds = constrain(prefs.getInt("period", 20), 10, 60);
   s.leftMode = constrain(prefs.getInt("left", 0), 0, 1); s.scheme = constrain(prefs.getInt("scheme", 0), 0, 2);
   s.dateStyle = constrain(prefs.getInt("date", 0), 0, 3);
@@ -477,7 +483,7 @@ static void sendState() {
   d["network"] = online ? WiFi.SSID() : String(""); d["locked"] = pagePassword.length() > 0;
   d["siteName"] = s.site; d["lat"] = s.lat; d["lon"] = s.lon;
   d["view"] = s.view; d["rotation"] = s.rotation; d["rotateSeconds"] = s.rotateSeconds; d["leftMode"] = s.leftMode;
-  d["scheme"] = s.scheme; d["dateStyle"] = s.dateStyle; d["clock24"] = s.clock24; d["leadingZero"] = s.leadingZero;
+  d["scheme"] = s.scheme; d["theme"] = s.theme; d["closeup"] = s.closeup; d["dateStyle"] = s.dateStyle; d["clock24"] = s.clock24; d["leadingZero"] = s.leadingZero;
   d["motion"] = s.motion; d["lookUp"] = s.lookUp;
   d["ownSat"] = s.ownSat ? String(s.ownSat) : String(""); d["ownName"] = s.ownName;
   d["nightOn"] = s.nightOn; d["nightStart"] = hhmm(s.nightStart); d["nightEnd"] = hhmm(s.nightEnd);
@@ -526,8 +532,10 @@ static void saveSettings() {
     name.trim();
     s.ownName = name.length() ? name.substring(0, 11) : String("MY SAT");
   }
-  s.view = pick("view", s.view, 0, VIEW_ROTATE);
-  s.rotation = pick("rotation", s.rotation, 0, (1 << VIEW_COUNT) - 1);
+  s.view = pick("view", s.view, 0, VIEW_END - 1);
+  s.theme = pick("theme", s.theme, 0, THEME_COUNT - 1);
+  s.closeup = pick("closeup", s.closeup, 0, 5);
+  s.rotation = pick("rotation", s.rotation, 0, (1 << VIEW_END) - 1) & ALL_VIEWS;
   if (s.view == VIEW_ROTATE && !s.rotation) { fail("Tick at least one view to rotate"); return; }
   s.rotateSeconds = pick("rotateSeconds", s.rotateSeconds, 10, 60);
   s.leftMode = pick("leftMode", s.leftMode, 0, 1); s.scheme = pick("scheme", s.scheme, 0, 2);
@@ -569,8 +577,8 @@ static void searchPlaces() {
     else { encoded += '%'; encoded += HEX_DIGITS[c >> 4]; encoded += HEX_DIGITS[c & 15]; }
   }
   JsonDocument filter, doc;
-  filter[0]["display_name"] = true; filter[0]["lat"] = true; filter[0]["lon"] = true;
-  if (!getJson("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=" + encoded, doc, &filter)) {
+  filter[0]["display_name"] = true; filter[0]["lat"] = true; filter[0]["lon"] = true; filter[0]["address"] = true;
+  if (!getJson("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=" + encoded, doc, &filter)) {
     fail("Place search is not available just now", 502);
     return;
   }
@@ -649,8 +657,8 @@ static int brightnessFor(time_t now, const Settings &s) {
 }
 static int activeView(const Settings &s) {
   if (s.view != VIEW_ROTATE) return s.view;
-  int list[VIEW_COUNT], n = 0;
-  for (int i = 0; i < VIEW_COUNT; i++)
+  int list[VIEW_END], n = 0;
+  for (int i = 0; i < VIEW_END; i++)
     if (s.rotation & (1 << i)) list[n++] = i;
   return n ? list[(millis() / (s.rotateSeconds * 1000UL)) % n] : VIEW_RADAR;
 }
@@ -674,6 +682,7 @@ static void updateScreens() {
   static double atLat = 999, atLon = 999;
   static int lastView = -1;
   static bool setupShown = false;
+  useTheme(THEME_SPACE);  // until settings and time are known
   static Frame f;
   static Tracker tracker[MAX_SATS];
   const Settings s = snapshot();
@@ -751,6 +760,24 @@ static void updateScreens() {
   f.look.clock24 = s.clock24; f.look.leadingZero = s.leadingZero; f.look.motion = s.motion; f.look.dateStyle = s.dateStyle;
   f.now = now; f.ms = s.motion ? (ms ? ms : 1) : 0; f.lat = s.lat; f.lon = s.lon;
   const int view = activeView(s);
+  // The close-up tour moves to the next planet each time its turn comes round.
+  static int tour = 0, planetDue = 0, planet = -1;
+  static uint32_t tourAt = 0;
+  if (view == VIEW_CLOSEUP && (lastView != VIEW_CLOSEUP || (s.view == VIEW_CLOSEUP && ms - tourAt >= s.rotateSeconds * 1000UL))) {
+    tour = (tour + 1) % 5;
+    tourAt = ms;
+  }
+  const int wantPlanet = s.closeup ? astro::MERCURY + s.closeup - 1 : astro::MERCURY + tour;
+  if (wantPlanet != planet) {
+    planet = f.planet = wantPlanet;
+    f.planetRise = f.planetSet = 0;
+    planetDue = 2;
+    redraw = true;
+  }
+  // Coloured tints need dark ground, so the pale chart steps aside for them.
+  const int theme = s.scheme && s.theme == THEME_CHART ? THEME_SPACE : s.theme;
+  useTheme(theme);
+  f.look.theme = theme;
   if (haveTime) {
     const bool moved = s.lat != atLat || s.lon != atLon;
     if (moved || !slowAt || ms - slowAt >= 60000UL) {
@@ -761,16 +788,23 @@ static void updateScreens() {
       eventsAt = ms ? ms : 1;
       atLat = s.lat; atLon = s.lon;
       due = 0;
+      planetDue = 2;
     }
     if (due < 6) {
       oneEvent(f, due++);
       if (due == 6) redraw = true;
+    } else if (planetDue) {
+      time_t &slot = planetDue == 2 ? f.planetRise : f.planetSet;
+      slot = astro::nextCrossing((astro::Body)f.planet, now, s.lat, s.lon, planetDue == 2);
+      if (!--planetDue) redraw = true;
     }
   }
   const bool live = view == VIEW_RADAR || view == VIEW_PASS || f.lookUp;
-  const uint32_t every = !s.motion ? (live ? 1000UL : 20000UL) : (view == VIEW_PASS || f.lookUp) ? 200UL : 300UL;
+  const bool heavy = view == VIEW_SUN || view == VIEW_CLOSEUP;
+  const uint32_t every = !s.motion ? (live ? 1000UL : 20000UL) : (view == VIEW_PASS || f.lookUp) ? 200UL : heavy ? 500UL : 300UL;
   const bool drawRightNow = force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
-  const bool ticking = s.leftMode == 0 && (view == VIEW_PASS || view == VIEW_RADAR);
+  const bool ticking = (s.leftMode == 0 && (view == VIEW_PASS || view == VIEW_RADAR)) ||
+                       (s.leftMode == 1 && (theme == THEME_MISSION || theme == THEME_BRASS));
   const bool drawLeftNow = force || relight || view != lastView ||
                            ((uint32_t)now != lastSecond && (ticking || now % 60 == 0 || ms - lastLeft >= 5000));
   if (!drawRightNow && !drawLeftNow) return;
@@ -810,6 +844,7 @@ static void checkResetButton() {
 }
 
 void setup() {
+  useTheme(THEME_SPACE);
   Serial.begin(115200);
   delay(250);
   guard = xSemaphoreCreateMutex();

@@ -1,6 +1,6 @@
 # Astro Clock
 
-Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Moon and the planets.
+Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Sun, Moon and planets.
 
 It runs on an ESP32 with two round 1.28 inch displays, and you set it up from your phone. There is no app to install and no account to create.
 
@@ -14,10 +14,18 @@ It runs on an ESP32 with two round 1.28 inch displays, and you set it up from yo
 | Next visible pass | Countdown, start time, height and cloud cover | The path across the sky and where to look |
 | The Moon | Phase, percent lit, rise and set, next new or full moon | A large Moon |
 | Planets | Planets above your horizon now | The planets around the Sun |
+| The Sun | Rise, set, length of daylight and distance | An animated Sun |
+| Planet close-up | Distance, light time, rise and set | Mercury, Venus, Mars, Jupiter or Saturn |
 
 Pick one view or let them rotate. The left screen can stay a space clock instead.
 
 It follows the Space Station, Tiangong, Hubble, Envisat, Terra and Landsat 9, plus one satellite of your choice. When one you could see is overhead, the right screen flashes **LOOK UP!**
+
+## Themes
+
+Deep Space, Mission Control, Brass Orrery and Star Chart. Each has its own clock face. Amber and night red use Deep Space in place of the pale Star Chart.
+
+Venus and Mercury show their real phase and Saturn its real ring tilt. Surface details are drawings, not live pictures.
 
 Also: full color, amber or night red, 12 or 24 hour time, night mode and screen alignment.
 
@@ -50,7 +58,7 @@ Also: full color, amber or night red, 12 or 24 hour time, night mode and screen 
 3. Go to `http://192.168.4.1` if the setup page does not open by itself.
 4. On the Wi-Fi tab, choose your home network (2.4 GHz only) and enter its password.
 5. Back on your home Wi-Fi, open the address the clock shows, or try `http://astroclock.local`.
-6. On the Location tab, search for your town and press Save.
+6. On the Location tab, search for your address or town and press Save. What you search is sent to OpenStreetMap.
 
 The first pass prediction can take a few minutes.
 

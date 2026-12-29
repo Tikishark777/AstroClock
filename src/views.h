@@ -7,12 +7,16 @@
 #include <Fonts/FreeSansBold24pt7b.h>
 #include "astro.h"
 #include "sats.h"
+#include "band_canvas.h"
 
-enum View { VIEW_RADAR, VIEW_PASS, VIEW_MOON, VIEW_PLANETS, VIEW_COUNT, VIEW_ROTATE = VIEW_COUNT };
+// Rotate keeps the number 4 so that settings saved by 1.0 still mean the same.
+enum View { VIEW_RADAR, VIEW_PASS, VIEW_MOON, VIEW_PLANETS, VIEW_ROTATE, VIEW_SUN, VIEW_CLOSEUP, VIEW_END };
+static constexpr int ALL_VIEWS = ((1 << VIEW_END) - 1) & ~(1 << VIEW_ROTATE);
+enum Theme { THEME_SPACE, THEME_MISSION, THEME_BRASS, THEME_CHART, THEME_COUNT };
 
 struct Look {
   bool clock24 = false, leadingZero = false, motion = true;
-  uint8_t dateStyle = 0;
+  uint8_t dateStyle = 0, theme = 0;
 };
 struct Frame {
   Look look;
@@ -31,6 +35,8 @@ struct Frame {
   int clouds = -1;
   bool lookUp = false;
   char address[24] = "";
+  int planet = astro::VENUS;     // the one shown close up
+  time_t planetRise = 0, planetSet = 0;
   // Worked out once a minute.
   astro::Position body[astro::BODY_COUNT];
   double earthHelio = 0;
@@ -41,9 +47,29 @@ struct Frame {
 static constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
   return ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3);
 }
-static constexpr uint16_t SKY = rgb(5, 8, 22), INK = rgb(240, 244, 255), MUTED = rgb(132, 146, 184),
-                          GOLD = rgb(255, 206, 110), CYAN = rgb(110, 224, 235), RING = rgb(42, 58, 104),
-                          RED = rgb(255, 95, 90), GREEN = rgb(120, 225, 150);
+struct Palette { uint16_t sky, ink, muted, gold, cyan, ring, red, green; };
+static const Palette PALETTES[THEME_COUNT] = {
+    // Deep Space
+    {rgb(5, 8, 22), rgb(240, 244, 255), rgb(132, 146, 184), rgb(255, 206, 110), rgb(110, 224, 235), rgb(42, 58, 104), rgb(255, 95, 90), rgb(120, 225, 150)},
+    // Mission Control
+    {rgb(0, 14, 8), rgb(208, 255, 214), rgb(88, 168, 112), rgb(255, 190, 64), rgb(72, 255, 148), rgb(18, 78, 44), rgb(255, 100, 80), rgb(160, 255, 90)},
+    // Brass Orrery
+    {rgb(34, 21, 12), rgb(250, 236, 205), rgb(184, 154, 108), rgb(236, 184, 82), rgb(122, 204, 184), rgb(120, 86, 40), rgb(230, 100, 70), rgb(160, 210, 120)},
+    // Star Chart
+    {rgb(238, 228, 202), rgb(24, 32, 66), rgb(104, 98, 110), rgb(162, 80, 16), rgb(22, 86, 130), rgb(190, 172, 130), rgb(176, 40, 40), rgb(30, 112, 64)}};
+static uint16_t SKY, INK, MUTED, GOLD, CYAN, RING, RED, GREEN;
+static int THEME = THEME_SPACE;
+static void useTheme(int theme) {
+  THEME = theme;
+  const Palette &p = PALETTES[theme];
+  SKY = p.sky; INK = p.ink; MUTED = p.muted; GOLD = p.gold; CYAN = p.cyan; RING = p.ring; RED = p.red; GREEN = p.green;
+}
+static uint16_t blend(uint16_t a, uint16_t b, float f) {
+  const int r = (a >> 11) + ((int)(b >> 11) - (a >> 11)) * f;
+  const int g = ((a >> 5) & 63) + ((int)((b >> 5) & 63) - ((a >> 5) & 63)) * f;
+  const int bl = (a & 31) + ((int)(b & 31) - (a & 31)) * f;
+  return (r << 11) | (g << 5) | bl;
+}
 
 // 0 full colour, 1 amber, 2 night red (keeps your night vision at a telescope).
 static void tint(uint16_t *px, int count, int scheme) {
@@ -100,14 +126,22 @@ static void countdownText(char *out, size_t n, long s) {
   if (s >= 3600) snprintf(out, n, "%ldh %02ldm", s / 3600, (s % 3600) / 60);
   else snprintf(out, n, "%ld:%02ld", s / 60, s % 60);
 }
+// The background: stars, a radar-room grid, warm dust or an inked chart.
 static void stars(Adafruit_GFX &t, uint32_t ms) {
   t.fillScreen(SKY);
+  if (THEME == THEME_MISSION) {
+    for (int v = 20; v < 240; v += 40) {
+      for (int k = 0; k < 240; k += 4) { t.drawPixel(v, k, RING); t.drawPixel(k, v, RING); }
+    }
+    return;
+  }
   uint32_t r = 2463534242u;
   for (int i = 0; i < 70; i++) {
     r ^= r << 13; r ^= r >> 17; r ^= r << 5;
     const int x = r % 240, y = (r >> 9) % 240;
-    const bool twinkle = ms && ((ms / 400 + i) % 17 == 0);
-    t.drawPixel(x, y, twinkle ? INK : (i % 5 ? RING : MUTED));
+    const bool twinkle = ms && THEME != THEME_CHART && ((ms / 400 + i) % 17 == 0);
+    if (THEME == THEME_CHART) t.drawPixel(x, y, i % 5 ? RING : MUTED);
+    else t.drawPixel(x, y, twinkle ? INK : (i % 5 ? RING : MUTED));
   }
 }
 static void message(Adafruit_GFX &t, const char *a, const char *b) {
@@ -156,7 +190,7 @@ static void bigTime(Adafruit_GFX &t, const Frame &f, int y) {
   timeText(b, sizeof(b), f.now, f.look);
   center(t, b, y, &FreeSansBold24pt7b, INK);
 }
-static void drawSpaceClock(Adafruit_GFX &t, const Frame &f) {
+static void clockDeepSpace(Adafruit_GFX &t, const Frame &f) {
   stars(t, f.ms);
   // The rim is a 24 hour ring: gold while the Sun is up. Midnight is at the bottom.
   struct tm tmv;
@@ -183,9 +217,112 @@ static void drawSpaceClock(Adafruit_GFX &t, const Frame &f) {
   center(t, line, 185, nullptr, MUTED);
   if (f.address[0]) center(t, f.address, 205, nullptr, GREEN);
 }
+static void sunLine(Adafruit_GFX &t, const Frame &f, int y) {
+  char when[16], line[32];
+  const bool up = f.body[astro::SUN].alt > -0.833;
+  shortTime(when, sizeof(when), up ? f.sunSet : f.sunRise, f.look);
+  snprintf(line, sizeof(line), "%s %s", up ? "Sunset" : "Sunrise", when);
+  center(t, line, y, nullptr, MUTED);
+}
+static void spoke(Adafruit_GFX &t, float turn, int r0, int r1, uint16_t color) {
+  const float a = turn * 2 * PI;
+  t.drawLine(120 + lroundf(sinf(a) * r0), 120 - lroundf(cosf(a) * r0), 120 + lroundf(sinf(a) * r1), 120 - lroundf(cosf(a) * r1), color);
+}
+static void clockMission(Adafruit_GFX &t, const Frame &f) {
+  stars(t, 0);
+  struct tm tmv;
+  localtime_r(&f.now, &tmv);
+  for (int i = 0; i < 60; i++) {
+    const bool done = i <= tmv.tm_sec;
+    for (int w = -1; w <= 1; w++) spoke(t, i / 60.0f + w * 0.0022f, i % 5 ? 109 : 105, 116, done ? CYAN : RING);
+  }
+  center(t, "MISSION TIME", 52, nullptr, GOLD);
+  t.fillRect(30, 76, 180, 56, SKY);
+  bigTime(t, f, 118);
+  char b[32];
+  dateText(b, sizeof(b), f.now, f.look.dateStyle);
+  center(t, b, 150, &FreeSansBold9pt7b, CYAN);
+  struct tm u;
+  gmtime_r(&f.now, &u);
+  snprintf(b, sizeof(b), "UTC %02d:%02d:%02d", u.tm_hour, u.tm_min, u.tm_sec);
+  center(t, b, 170, nullptr, INK);
+  snprintf(b, sizeof(b), "JD %.3f", f.now / 86400.0 + 2440587.5);
+  center(t, b, 186, nullptr, MUTED);
+  if (f.address[0]) center(t, f.address, 204, nullptr, GREEN);
+}
+static void brassRim(Adafruit_GFX &t) {
+  for (int r = 112; r <= 119; r++) t.drawCircle(120, 120, r, blend(RING, GOLD, r == 115 || r == 116 ? 0.9f : 0.25f));
+  t.drawCircle(120, 120, 108, RING);
+}
+static void hand(Adafruit_GFX &t, float turn, int len, int half, uint16_t color) {
+  const float a = turn * 2 * PI, s = sinf(a), c = cosf(a);
+  const int tx = 120 + lroundf(s * len), ty = 120 - lroundf(c * len);
+  t.fillTriangle(tx, ty, 120 + lroundf(c * half), 120 + lroundf(s * half), 120 - lroundf(c * half), 120 - lroundf(s * half), color);
+  t.drawLine(120, 120, 120 - lroundf(s * 16), 120 + lroundf(c * 16), color);
+}
+static void clockBrass(Adafruit_GFX &t, const Frame &f) {
+  stars(t, f.ms);
+  brassRim(t);
+  struct tm tmv;
+  localtime_r(&f.now, &tmv);
+  for (int i = 0; i < 60; i++) spoke(t, i / 60.0f, i % 5 ? 104 : 99, 107, i % 5 ? RING : GOLD);
+  center(t, "XII", 40, &FreeSansBold9pt7b, GOLD);
+  center(t, "III", 126, &FreeSansBold9pt7b, GOLD, 204);
+  center(t, "IX", 126, &FreeSansBold9pt7b, GOLD, 36);
+  moonDisc(t, 120, 170, 19, f.moon.elongation, f.lat < 0);
+  t.drawCircle(120, 170, 22, GOLD);
+  char b[24];
+  dateText(b, sizeof(b), f.now, f.look.dateStyle);
+  center(t, b, 82, nullptr, MUTED);
+  if (f.address[0]) center(t, f.address, 208, nullptr, GREEN);
+  else center(t, "VI", 213, &FreeSansBold9pt7b, GOLD);
+  hand(t, (tmv.tm_hour % 12 + tmv.tm_min / 60.0f) / 12.0f, 56, 6, INK);
+  hand(t, tmv.tm_min / 60.0f, 90, 4, INK);
+  spoke(t, tmv.tm_sec / 60.0f, 0, 96, CYAN);
+  t.fillCircle(120, 120, 6, GOLD);
+  t.fillCircle(120, 120, 2, SKY);
+}
+static void chartRim(Adafruit_GFX &t) {
+  t.drawCircle(120, 120, 117, INK);
+  t.drawCircle(120, 120, 109, INK);
+  for (int i = 0; i < 72; i++) spoke(t, i / 72.0f, i % 6 ? 113 : 109, 117, INK);
+}
+static void clockChart(Adafruit_GFX &t, const Frame &f) {
+  stars(t, 0);
+  chartRim(t);
+  // The Big Dipper, pointing the way to Polaris.
+  static const uint8_t D[][2] = {{56, 74}, {76, 62}, {95, 64}, {113, 72}, {118, 90}, {144, 92}, {150, 70}};
+  for (int i = 0; i < 6; i++) t.drawLine(D[i][0], D[i][1], D[i + 1][0], D[i + 1][1], MUTED);
+  t.drawLine(D[6][0], D[6][1], D[3][0], D[3][1], MUTED);
+  for (auto &p : D) t.fillCircle(p[0], p[1], 3, INK);
+  for (int k = 1; k < 9; k += 2) t.drawPixel(150 + k * 2, 70 - k * 3, INK);
+  t.fillCircle(170, 40, 4, GOLD);
+  center(t, "Polaris", 56, nullptr, MUTED, 182);
+  bigTime(t, f, 144);
+  char b[24];
+  dateText(b, sizeof(b), f.now, f.look.dateStyle);
+  center(t, b, 170, &FreeSansBold9pt7b, CYAN);
+  sunLine(t, f, 189);
+  if (f.address[0]) center(t, f.address, 204, nullptr, GREEN);
+}
+static void drawSpaceClock(Adafruit_GFX &t, const Frame &f) {
+  if (THEME == THEME_MISSION) clockMission(t, f);
+  else if (THEME == THEME_BRASS) clockBrass(t, f);
+  else if (THEME == THEME_CHART) clockChart(t, f);
+  else clockDeepSpace(t, f);
+}
 static void leftFrame(Adafruit_GFX &t, const Frame &f, const char *title) {
   stars(t, f.ms);
-  t.drawCircle(120, 120, 116, RING);
+  if (THEME == THEME_BRASS) brassRim(t);
+  else if (THEME == THEME_CHART) chartRim(t);
+  else if (THEME == THEME_MISSION) {
+    for (int k = 0; k < 4; k++)
+      for (int w = 0; w < 3; w++)
+        for (int d = -24; d <= 24; d++) {
+          const float a = (0.125f + k * 0.25f) * 2 * PI + d * 0.012f;
+          t.drawPixel(120 + lroundf(sinf(a) * (115 - w)), 120 - lroundf(cosf(a) * (115 - w)), CYAN);
+        }
+  } else t.drawCircle(120, 120, 116, RING);
   bigTime(t, f, 66);
   center(t, title, 92, &FreeSansBold9pt7b, GOLD);
 }
@@ -200,6 +337,8 @@ static void row(Adafruit_GFX &t, int y, const char *label, const char *value, in
   t.print(value);
   t.setTextSize(1);
 }
+static void sunLeft(Adafruit_GFX &t, const Frame &f);
+static void planetLeft(Adafruit_GFX &t, const Frame &f);
 static void drawLeft(Adafruit_GFX &t, int view, const Frame &f) {
   char a[48], b[32];
   if (view == VIEW_RADAR) {
@@ -246,6 +385,10 @@ static void drawLeft(Adafruit_GFX &t, int view, const Frame &f) {
     const long days = lround(((full ? f.fullMoon : f.newMoon) - f.now) / 86400.0);
     snprintf(a, sizeof(a), "%s moon in %ld day%s", full ? "Full" : "New", days, days == 1 ? "" : "s");
     center(t, a, 208, nullptr, CYAN);
+  } else if (view == VIEW_SUN) {
+    sunLeft(t, f);
+  } else if (view == VIEW_CLOSEUP) {
+    planetLeft(t, f);
   } else {
     leftFrame(t, f, "PLANETS UP NOW");
     int y = 102, shown = 0;
@@ -259,6 +402,145 @@ static void drawLeft(Adafruit_GFX &t, int view, const Frame &f) {
     if (!shown) center(t, "None above the horizon", 130, nullptr, MUTED);
     center(t, f.body[astro::SUN].alt > -6 ? "Too bright to see just now" : "height in degrees", 214, nullptr, MUTED);
   }
+}
+
+// Left screens for the Sun and the planet close-up.
+static void duration(char *out, size_t n, long seconds) { snprintf(out, n, "%ldh %02ldm", seconds / 3600, (seconds % 3600) / 60); }
+static void distanceText(char *out, size_t n, double au) { snprintf(out, n, "%.0f M km", au * 149.598); }
+static void sunLeft(Adafruit_GFX &t, const Frame &f) {
+  char a[32];
+  leftFrame(t, f, "THE SUN");
+  shortTime(a, sizeof(a), f.sunRise, f.look); row(t, 106, "RISES", a);
+  shortTime(a, sizeof(a), f.sunSet, f.look); row(t, 128, "SETS", a);
+  if (f.sunRise && f.sunSet) {
+    long len = (long)(f.sunSet - f.sunRise);
+    if (len < 0) len += 86400;
+    duration(a, sizeof(a), len); row(t, 150, "DAYLIGHT", a);
+  }
+  distanceText(a, sizeof(a), f.body[astro::SUN].dist); row(t, 172, "AWAY", a);
+  if (f.body[astro::SUN].alt > 0) snprintf(a, sizeof(a), "%.0f deg up, %s", f.body[astro::SUN].alt, astro::compass(f.body[astro::SUN].az));
+  else strlcpy(a, "Below your horizon", sizeof(a));
+  center(t, a, 204, nullptr, CYAN);
+}
+static void planetLeft(Adafruit_GFX &t, const Frame &f) {
+  const int i = f.planet;
+  const astro::Position &p = f.body[i];
+  char a[32], name[10];
+  strlcpy(name, astro::BODY_NAMES[i], sizeof(name));
+  for (char *c = name; *c; c++) *c = toupper(*c);
+  leftFrame(t, f, name);
+  distanceText(a, sizeof(a), p.dist); row(t, 106, "AWAY", a);
+  snprintf(a, sizeof(a), "%.0f min", p.dist * 8.317); row(t, 128, "LIGHT", a);
+  shortTime(a, sizeof(a), f.planetRise, f.look); row(t, 150, "RISES", a);
+  shortTime(a, sizeof(a), f.planetSet, f.look); row(t, 172, "SETS", a);
+  if (p.alt > 0) snprintf(a, sizeof(a), "%.0f deg up, %s", p.alt, astro::compass(p.az));
+  else strlcpy(a, "Below your horizon", sizeof(a));
+  center(t, a, 197, nullptr, CYAN);
+  if (i == astro::MERCURY || i == astro::VENUS) {
+    snprintf(a, sizeof(a), "%.0f%% lit", astro::litFraction(p, f.body[astro::SUN]) * 100);
+    center(t, a, 211, nullptr, MUTED);
+  } else if (i == astro::SATURN) {
+    snprintf(a, sizeof(a), "Rings tipped %.0f deg", fabs(astro::ringTilt(p)));
+    center(t, a, 211, nullptr, MUTED);
+  }
+}
+
+// A round body shaded pixel by pixel. light is the direction to the Sun.
+template <typename Surface>
+static void globe(Adafruit_GFX &t, int r, float lx, float lz, Surface surface) {
+  BandCanvas &band = static_cast<BandCanvas &>(t);
+  for (int dy = -r; dy <= r; dy++) {
+    if (!band.has(120 + dy)) continue;
+    const float ny = (float)dy / r;
+    const int half = (int)sqrtf((float)r * r - (float)dy * dy);
+    for (int dx = -half; dx <= half; dx++) {
+      const float nx = (float)dx / r, nz = sqrtf(max(0.0f, 1.0f - nx * nx - ny * ny));
+      float day = nx * lx + nz * lz;
+      day = day <= 0 ? 0 : min(1.0f, day * 2.2f);
+      const float shade = 0.08f + day * (0.55f + 0.45f * nz);
+      t.drawPixel(120 + dx, 120 + dy, blend(0, surface(nx, ny), shade));
+    }
+  }
+}
+// Smooth-ish noise in 0..1, for surface markings.
+static float grain(float x, float y) {
+  auto h = [](int a, int b) { uint32_t n = (uint32_t)a * 374761393u + (uint32_t)b * 668265263u; n = (n ^ (n >> 13)) * 1274126177u; return (n & 255) / 255.0f; };
+  const int ix = (int)floorf(x), iy = (int)floorf(y);
+  float fx = x - ix, fy = y - iy;
+  fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const float a = h(ix, iy) + (h(ix + 1, iy) - h(ix, iy)) * fx, b = h(ix, iy + 1) + (h(ix + 1, iy + 1) - h(ix, iy + 1)) * fx;
+  return a + (b - a) * fy;
+}
+// The drawings show what each world looks like, not which side faces us today.
+static void drawSun(Adafruit_GFX &t, const Frame &f) {
+  stars(t, f.ms);
+  const float time = (f.ms % 600000UL) / 1000.0f;
+  for (int i = 0; i < 90; i++) {  // the flickering corona
+    const float a = i / 90.0f * 2 * PI;
+    const float len = 6 + 16 * grain(i * 0.37f, time * 0.6f);
+    spoke(t, a / (2 * PI), 84, 84 + (int)len, blend(SKY, rgb(255, 150, 30), 0.75f));
+  }
+  BandCanvas &band = static_cast<BandCanvas &>(t);
+  for (int dy = -86; dy <= 86; dy++) {
+    if (!band.has(120 + dy)) continue;
+    const int half = (int)sqrtf(86.0f * 86 - dy * dy);
+    for (int dx = -half; dx <= half; dx++) {
+      const float edge = (float)(dx * dx + dy * dy) / (86.0f * 86);
+      const float n = grain(dx / 7.0f + time * 0.4f, dy / 7.0f) * 0.65f + grain(dx / 3.0f, dy / 3.0f - time * 0.7f) * 0.35f;
+      uint16_t c = blend(rgb(255, 140, 16), rgb(255, 236, 130), n);
+      t.drawPixel(120 + dx, 120 + dy, blend(c, rgb(214, 78, 6), edge * edge));
+    }
+  }
+}
+static void drawCloseup(Adafruit_GFX &t, const Frame &f) {
+  stars(t, f.ms);
+  const astro::Position &p = f.body[f.planet], &sun = f.body[astro::SUN];
+  // Sunlight comes from the side the Sun is on; the angle sets the phase.
+  const double r = p.helioR, d = p.dist;
+  double c = (r * r + d * d - sun.dist * sun.dist) / (2 * r * d);
+  c = c > 1 ? 1 : c < -1 ? -1 : c;
+  const bool sunWest = astro::wrap360(p.lon - sun.lon) < 180.0;
+  const float lz = c, lx = (sunWest ? 1 : -1) * sqrtf(1 - lz * lz) * (f.lat < 0 ? -1 : 1);
+  const float spin = (f.ms % 3600000UL) / 9000.0f;
+  if (f.planet == astro::MERCURY) {
+    globe(t, 62, lx, lz, [](float x, float y) { const float n = grain(x * 9, y * 9) * 0.6f + grain(x * 23, y * 23) * 0.4f; return blend(rgb(96, 88, 80), rgb(196, 186, 170), n); });
+  } else if (f.planet == astro::VENUS) {
+    globe(t, 82, lx, lz, [spin](float x, float y) { const float n = grain(x * 2 + spin, y * 7 + x * 2); return blend(rgb(224, 178, 104), rgb(255, 240, 200), n); });
+  } else if (f.planet == astro::MARS) {
+    globe(t, 80, lx, lz, [spin](float x, float y) {
+      if (y < -0.86f + 0.05f * grain(x * 9, 0)) return rgb(245, 244, 240);  // polar cap
+      const float n = grain(x * 3 + spin, y * 4) * 0.7f + grain(x * 11 + spin * 3, y * 11) * 0.3f;
+      return n > 0.56f ? rgb(134, 66, 40) : blend(rgb(184, 82, 40), rgb(236, 138, 76), n);
+    });
+  } else if (f.planet == astro::JUPITER) {
+    globe(t, 92, lx, lz, [spin](float x, float y) {
+      const float wave = y + 0.03f * grain(x * 5 + spin * 4, y * 9);
+      const float band = 0.5f + 0.5f * sinf(wave * 17.0f);
+      const float sx = (x - 0.3f) / 0.2f, sy = (y - 0.36f) / 0.11f;
+      if (sx * sx + sy * sy < 1) return rgb(190, 90, 60);  // the Great Red Spot
+      return blend(rgb(168, 118, 84), rgb(244, 226, 192), band);
+    });
+  } else {
+    // Rings at their real tilt: the far side goes behind, the near side in front.
+    const float open = max(0.04f, fabsf(sinf(astro::ringTilt(p) * astro::D2R)));
+    const bool north = astro::ringTilt(p) > 0;
+    auto rings = [&](bool front) {
+      for (int rr = 68; rr <= 112; rr++) {
+        if (rr >= 96 && rr <= 98) continue;  // the Cassini gap
+        const uint16_t col = rr < 78 ? rgb(130, 112, 88) : rr < 96 ? rgb(232, 210, 162) : rgb(188, 168, 128);
+        for (int k = 0; k <= 360; k++) {
+          const float a = (front == north ? 0 : PI) + k * PI / 360.0f;
+          t.drawPixel(120 + lroundf(cosf(a) * rr), 120 + lroundf(sinf(a) * rr * open), col);
+        }
+      }
+    };
+    rings(false);
+    globe(t, 56, lx, lz, [](float x, float y) { (void)x; return blend(rgb(186, 150, 96), rgb(246, 224, 170), 0.5f + 0.5f * sinf(y * 14)); });
+    rings(true);
+  }
+  char name[10];
+  strlcpy(name, astro::BODY_NAMES[f.planet], sizeof(name));
+  center(t, name, 228, &FreeSansBold9pt7b, INK);
 }
 
 // ==== Right screen ====
@@ -295,7 +577,7 @@ static void drawRadar(Adafruit_GFX &t, const Frame &f) {
     const float head = (f.ms % 6000) / 6000.0f * 2 * PI;
     for (int k = 0; k < 14; k++) {
       const float a = head - k * 0.035f;
-      t.drawLine(120, 120, 120 + lroundf(sinf(a) * 99), 120 - lroundf(cosf(a) * 99), rgb(0, 90 - k * 6, 70 - k * 4));
+      t.drawLine(120, 120, 120 + lroundf(sinf(a) * 99), 120 - lroundf(cosf(a) * 99), blend(SKY, CYAN, 0.38f - k * 0.027f));
     }
   }
   int px = 0, py = 0;
@@ -304,7 +586,7 @@ static void drawRadar(Adafruit_GFX &t, const Frame &f) {
     if (f.trailEl[i] < 0) { had = false; continue; }
     int x, y;
     skyPoint(f.trailEl[i], f.trailAz[i], x, y);
-    if (had) t.drawLine(px, py, x, y, rgb(70, 130, 150));
+    if (had) t.drawLine(px, py, x, y, blend(SKY, CYAN, 0.6f));
     px = x; py = y; had = true;
   }
   if (f.body[astro::MOON].alt > 0) {
@@ -379,6 +661,7 @@ static void drawPlanets(Adafruit_GFX &t, const Frame &f) {
     const int x = 120 + (int)lround(cos(lon) * RADIUS[i]), y = 120 - (int)lround(sin(lon) * RADIUS[i]);
     const int r = i == 4 ? 7 : i == 5 ? 6 : i == 0 ? 3 : 5;
     t.fillCircle(x, y, r, COLOR[i]);
+    if (THEME == THEME_CHART) t.drawCircle(x, y, r, INK);
     if (i == 5) t.drawLine(x - 10, y + 3, x + 10, y - 3, COLOR[i]);
     if (i == 2) t.drawCircle(x, y, r + 3, INK);
     t.setFont(nullptr);
@@ -395,6 +678,8 @@ static void drawRight(Adafruit_GFX &t, int view, const Frame &f) {
   if (view == VIEW_RADAR) drawRadar(t, f);
   else if (view == VIEW_PASS) drawPassPath(t, f);
   else if (view == VIEW_MOON) drawMoon(t, f);
+  else if (view == VIEW_SUN) drawSun(t, f);
+  else if (view == VIEW_CLOSEUP) drawCloseup(t, f);
   else drawPlanets(t, f);
   if (f.lookUp) {
     const bool on = !f.ms || (f.ms / 600) % 2 == 0;

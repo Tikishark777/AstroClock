@@ -55,12 +55,14 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:14px}
 <div class="card"><h2>Status</h2><dl><dt>Satellites loaded</dt><dd id="orbits">—</dd><dt>Oldest orbit data</dt><dd id="age">—</dd><dt>Address</dt><dd id="address">—</dd></dl></div>
 </section>
 <section data-panel="place" hidden>
-<div class="card"><h2>Where are you?</h2><label for="search">Town or city</label><input id="search" maxlength="100" placeholder="Friday Harbor, WA"><button type="button" class="wide quiet" id="searchBtn">Search</button><div id="results"></div></div>
-<div class="card"><h2>Your sky</h2><label for="siteName">Name</label><input id="siteName" maxlength="64"><div class="two"><div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div><div><label for="lon">Longitude</label><input id="lon" inputmode="decimal"></div></div><p>Passes, rise and set times all depend on this.</p></div>
+<div class="card"><h2>Where are you?</h2><label for="search">Street address, town or city</label><input id="search" maxlength="100" placeholder="123 Main St, Friday Harbor, WA"><button type="button" class="wide quiet" id="searchBtn">Search</button><div id="results"></div></div>
+<div class="card"><h2>Your sky</h2><label for="siteName">Name</label><input id="siteName" maxlength="64"><div class="two"><div><label for="lat">Latitude</label><input id="lat" inputmode="decimal"></div><div><label for="lon">Longitude</label><input id="lon" inputmode="decimal"></div></div><p>Passes, rise and set times all depend on this. A town is close enough; an address is exact. What you search is sent to OpenStreetMap, and your position to Open-Meteo for weather.</p></div>
 </section>
 <section data-panel="screens" hidden>
-<div class="card"><h2>Right screen</h2><label for="view">Shows</label><select id="view"><option value="4">My rotation</option><option value="0">Sky radar</option><option value="1">Next visible pass</option><option value="2">The Moon</option><option value="3">Planets</option></select><div id="rotWrap"><label class="sw"><span><b>Sky radar</b></span><input type="checkbox" id="r0"></label><label class="sw"><span><b>Next visible pass</b></span><input type="checkbox" id="r1"></label><label class="sw"><span><b>The Moon</b></span><input type="checkbox" id="r2"></label><label class="sw"><span><b>Planets</b></span><input type="checkbox" id="r3"></label><label for="rotateSeconds">Change every</label><select id="rotateSeconds"><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></div></div>
-<div class="card"><h2>Left screen</h2><label for="leftMode">Shows</label><select id="leftMode"><option value="0">Details that match the right screen</option><option value="1">Space clock, all the time</option></select></div>
+<div class="card"><h2>Theme</h2><label for="theme">Look, both screens</label><select id="theme"><option value="0">Deep Space</option><option value="1">Mission Control</option><option value="2">Brass Orrery</option><option value="3">Star Chart</option></select><p id="themeNote"></p></div>
+<div class="card"><h2>Right screen</h2><label for="view">Shows</label><select id="view"><option value="4">My rotation</option><option value="0">Sky radar</option><option value="1">Next visible pass</option><option value="2">The Moon</option><option value="3">Planets</option><option value="5">The Sun</option><option value="6">Planet close-up</option></select><div id="rotWrap"><label class="sw"><span><b>Sky radar</b></span><input type="checkbox" id="r0"></label><label class="sw"><span><b>Next visible pass</b></span><input type="checkbox" id="r1"></label><label class="sw"><span><b>The Moon</b></span><input type="checkbox" id="r2"></label><label class="sw"><span><b>Planets</b></span><input type="checkbox" id="r3"></label><label class="sw"><span><b>The Sun</b></span><input type="checkbox" id="r5"></label><label class="sw"><span><b>Planet close-up</b></span><input type="checkbox" id="r6"></label><label for="rotateSeconds">Change every</label><select id="rotateSeconds"><option value="10">10 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option></select></div></div>
+<div class="card"><h2>Planet close-up</h2><label for="closeup">Which planet</label><select id="closeup"><option value="0">Take turns</option><option value="1">Mercury</option><option value="2">Venus</option><option value="3">Mars</option><option value="4">Jupiter</option><option value="5">Saturn</option></select></div>
+<div class="card"><h2>Left screen</h2><label for="leftMode">Shows</label><select id="leftMode"><option value="0">Details that match the right screen</option><option value="1">The theme's clock face, all the time</option></select></div>
 <div class="card"><h2>Look up!</h2><label class="sw"><span><b>Alert me</b><small>Flash the right screen when a satellite you could see is overhead</small></span><input type="checkbox" id="lookUp"></label><label class="sw"><span><b>Animation</b></span><input type="checkbox" id="motion"></label><label for="scheme">Colors</label><select id="scheme"><option value="0">Full color</option><option value="1">Amber</option><option value="2">Night red (for stargazing)</option></select></div>
 <div class="card"><h2>One more satellite</h2><p>Follow one of your own. Find its catalog number (NORAD ID) on celestrak.org. Leave empty for none.</p><div class="two"><div><label for="ownSat">Catalog number</label><input id="ownSat" inputmode="numeric" maxlength="5"></div><div><label for="ownName">Short name</label><input id="ownName" maxlength="11"></div></div></div>
 <div class="card"><h2>Screen alignment</h2><p>Turn a picture slightly if a screen sits crooked in your housing. Right means clockwise.</p><div class="two"><div><label for="tiltLeft">Left screen</label><select id="tiltLeft"><option value="-10">10° left</option><option value="-9">9° left</option><option value="-8">8° left</option><option value="-7">7° left</option><option value="-6">6° left</option><option value="-5">5° left</option><option value="-4">4° left</option><option value="-3">3° left</option><option value="-2">2° left</option><option value="-1">1° left</option><option value="0">Straight</option><option value="1">1° right</option><option value="2">2° right</option><option value="3">3° right</option><option value="4">4° right</option><option value="5">5° right</option><option value="6">6° right</option><option value="7">7° right</option><option value="8">8° right</option><option value="9">9° right</option><option value="10">10° right</option></select></div><div><label for="tiltRight">Right screen</label><select id="tiltRight"><option value="-10">10° left</option><option value="-9">9° left</option><option value="-8">8° left</option><option value="-7">7° left</option><option value="-6">6° left</option><option value="-5">5° left</option><option value="-4">4° left</option><option value="-3">3° left</option><option value="-2">2° left</option><option value="-1">1° left</option><option value="0">Straight</option><option value="1">1° right</option><option value="2">2° right</option><option value="3">3° right</option><option value="4">4° right</option><option value="5">5° right</option><option value="6">6° right</option><option value="7">7° right</option><option value="8">8° right</option><option value="9">9° right</option><option value="10">10° right</option></select></div></div></div>
@@ -80,7 +82,8 @@ footer{color:var(--muted);font-size:12px;text-align:center;padding:14px}
 'use strict';
 const $=id=>document.getElementById(id);
 let state=null,dirty=false;
-const PLAIN=['siteName','lat','lon','view','rotateSeconds','leftMode','scheme','ownSat','ownName','tiltLeft','tiltRight','clock24','dateStyle','nightStart','nightEnd','nightLevel'];
+const PLAIN=['siteName','lat','lon','view','rotateSeconds','leftMode','scheme','theme','closeup','ownSat','ownName','tiltLeft','tiltRight','clock24','dateStyle','nightStart','nightEnd','nightLevel'];
+const VIEWS=[0,1,2,3,5,6];
 const CHECKS=['lookUp','motion','leadingZero','nightOn'];
 function say(id,text,bad){$(id).textContent=text;$(id).classList.toggle('bad',!!bad)}
 async function api(url,body){
@@ -96,12 +99,13 @@ function tab(name){
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===name));
   $('savebar').hidden=name==='home'||name==='wifi';
 }
-function showParts(){$('rotWrap').hidden=$('view').value!=='4';$('nightWrap').hidden=!$('nightOn').checked}
+const THEMES=['Stars on midnight blue.','Green screen with mission time, UTC and Julian date.','Warm brass with an analog clock and Moon window.','Inked chart on cream. Red and amber colors use Deep Space.'];
+function showParts(){$('themeNote').textContent=THEMES[$('theme').value];$('rotWrap').hidden=$('view').value!=='4';$('nightWrap').hidden=!$('nightOn').checked}
 function fill(d){
   for(const k of PLAIN)$(k).value=d[k];
   $('clock24').value=d.clock24?'1':'0';
   for(const k of CHECKS)$(k).checked=!!d[k];
-  for(let i=0;i<4;i++)$('r'+i).checked=!!(d.rotation&(1<<i));
+  for(const i of VIEWS)$('r'+i).checked=!!(d.rotation&(1<<i));
   showParts();
 }
 function show(d){
@@ -126,7 +130,7 @@ async function save(){
   const body={};
   for(const k of PLAIN)body[k]=$(k).value;
   for(const k of CHECKS)body[k]=$(k).checked?'1':'0';
-  let mask=0;for(let i=0;i<4;i++)if($('r'+i).checked)mask|=1<<i;
+  let mask=0;for(const i of VIEWS)if($('r'+i).checked)mask|=1<<i;
   body.rotation=mask;
   $('save').disabled=true;
   try{const d=await api('/api/settings',body);dirty=false;say('saveMsg',d.message);setTimeout(()=>load(false),700);setTimeout(()=>load(false),6000)}
@@ -134,7 +138,7 @@ async function save(){
   finally{$('save').disabled=false}
 }
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.tab)));
-for(const id of PLAIN.concat(CHECKS,[0,1,2,3].map(i=>'r'+i)))$(id).addEventListener('change',()=>{dirty=true;say('saveMsg','Changes not saved yet');showParts()});
+for(const id of PLAIN.concat(CHECKS,VIEWS.map(i=>'r'+i)))$(id).addEventListener('change',()=>{dirty=true;say('saveMsg','Changes not saved yet');showParts()});
 $('save').addEventListener('click',save);
 $('searchBtn').addEventListener('click',async()=>{
   const q=$('search').value.trim(),box=$('results');box.replaceChildren();
@@ -144,7 +148,7 @@ $('searchBtn').addEventListener('click',async()=>{
     const list=await api('/api/search?q='+encodeURIComponent(q));box.replaceChildren();
     if(!list.length)box.textContent='Nothing found. Try a nearby town.';
     list.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='result';b.textContent=p.display_name;
-      b.addEventListener('click',()=>{$('siteName').value=p.display_name.split(',').slice(0,2).join(',').slice(0,64);$('lat').value=Number(p.lat).toFixed(5);$('lon').value=Number(p.lon).toFixed(5);dirty=true;say('saveMsg','Press Save to use this place');box.replaceChildren()});
+      b.addEventListener('click',()=>{const a=p.address||{},town=a.city||a.town||a.village||a.hamlet||a.suburb||a.county;$('siteName').value=(town?[town,a.state||a.country].filter(Boolean).join(', '):p.display_name.split(',').slice(0,2).join(',')).slice(0,64);$('lat').value=Number(p.lat).toFixed(5);$('lon').value=Number(p.lon).toFixed(5);dirty=true;say('saveMsg','Press Save to use this place');box.replaceChildren()});
       box.appendChild(b)});
   }catch(e){box.textContent=e.message}
   finally{$('searchBtn').disabled=false}
