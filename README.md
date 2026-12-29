@@ -4,7 +4,7 @@ Mission control on your desk. Two round screens show the time, the satellites ov
 
 It runs on an ESP32 with two round 1.28 inch displays, and you set it up from your phone. There is no app to install and no account to create.
 
-**[Install it from your browser](https://tikishark777.github.io/AstroClock/)**
+**Version 1.0** · **[Install it from your browser](https://tikishark777.github.io/AstroClock/)**
 
 ## What it shows
 
@@ -103,6 +103,14 @@ Also: full color, amber or night red, 12 or 24 hour time, night mode and screen 
 6. On the Location tab, search for your address or town and press Save. What you search is sent to OpenStreetMap.
 
 The first pass prediction can take a few minutes.
+
+## Updating
+
+Run the install page again. If it asks about erasing the device, leave the box unchecked to keep your settings.
+
+## Known issue
+
+Some screens can blink slightly while animating, most visibly on the Star Chart and 1960s Space Program themes. Turning **Animation** off on the Screens tab makes the screens redraw much less often.
 
 ## Good to know
 

@@ -189,6 +189,7 @@ struct Dsky {
   bool have[3] = {};
   const char *label[3] = {"", "", ""};
 };
+static constexpr int DSKY_DROP = 8;  // lowers the whole computer face
 static void dskyTag(Adafruit_GFX &t, int cx, int y, const char *s) {
   t.fillRect(cx - 22, y, 44, 11, INK);
   center(t, s, y + 9, nullptr, SKY, cx);
@@ -199,24 +200,24 @@ static void dskyDraw(Adafruit_GFX &t, const Frame &f, const Dsky &d, const char 
   char title[32];
   strlcpy(title, d.title, sizeof(title));
   for (char *c = title; *c; c++) *c = toupper(*c);
-  if (d.when[0]) center(t, d.when, 21, nullptr, INK);
-  center(t, title, d.when[0] ? 31 : 30, nullptr, GOLD);
+  if (d.when[0]) center(t, d.when, 21 + DSKY_DROP, nullptr, INK);
+  center(t, title, (d.when[0] ? 31 : 30) + DSKY_DROP, nullptr, GOLD);
   const bool busy = !f.ms || (f.ms / 700) % 3 == 0;
-  t.fillRect(70, 40, 38, 24, busy ? INK : RING);
-  center(t, "COMP", 51, nullptr, SKY, 89);
-  center(t, "ACTY", 61, nullptr, SKY, 89);
+  t.fillRect(70, 40 + DSKY_DROP, 38, 24, busy ? INK : RING);
+  center(t, "COMP", 51 + DSKY_DROP, nullptr, SKY, 89);
+  center(t, "ACTY", 61 + DSKY_DROP, nullptr, SKY, 89);
   char b[12];
-  dskyTag(t, 151, 34, "PROG");
+  dskyTag(t, 151, 34 + DSKY_DROP, "PROG");
   snprintf(b, sizeof(b), "%02d", d.prog);
-  readout(t, 140, 47, b, 10, 19);
-  dskyTag(t, 89, 70, "VERB");
+  readout(t, 140, 47 + DSKY_DROP, b, 10, 19);
+  dskyTag(t, 89, 70 + DSKY_DROP, "VERB");
   snprintf(b, sizeof(b), "%02d", d.verb);
-  readout(t, 77, 83, b, 10, 19);
-  dskyTag(t, 151, 70, "NOUN");
+  readout(t, 77, 83 + DSKY_DROP, b, 10, 19);
+  dskyTag(t, 151, 70 + DSKY_DROP, "NOUN");
   snprintf(b, sizeof(b), "%02d", d.noun);
-  readout(t, 139, 83, b, 10, 19);
+  readout(t, 139, 83 + DSKY_DROP, b, 10, 19);
   for (int i = 0; i < 3; i++) {
-    const int y = 108 + i * 25;
+    const int y = 108 + DSKY_DROP + i * 25;
     t.fillRect(50, y - 2, 140, 2, INK);
     if (d.have[i]) {
       long v = labs(d.value[i]);
@@ -228,7 +229,7 @@ static void dskyDraw(Adafruit_GFX &t, const Frame &f, const Dsky &d, const char 
     t.setCursor(152, y + 9);
     t.print(d.label[i]);
   }
-  center(t, foot, 197, nullptr, INK);
+  center(t, foot, 197 + DSKY_DROP, nullptr, INK);
 }
 // The computer's clock: verb 16, noun 36 shows hours, minutes and seconds.
 static void agcClock(Adafruit_GFX &t, const Frame &f) {
