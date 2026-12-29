@@ -1,6 +1,6 @@
 # Astro Clock
 
-Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Sun, Moon and planets.
+Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Sun, Moon and planets, plus the weather, a stargazing score, meteor showers and an aurora watch.
 
 It runs on an ESP32 with two round 1.28 inch displays, and you set it up from your phone. There is no app to install and no account to create.
 
@@ -16,6 +16,10 @@ It runs on an ESP32 with two round 1.28 inch displays, and you set it up from yo
 | Planets | Planets above your horizon now | The planets around the Sun |
 | The Sun | Rise, set, length of daylight and distance | An animated Sun |
 | Planet close-up | Distance, light time, rise and set | Mercury, Venus, Mars, Jupiter or Saturn |
+| Weather | Feels like, wind, humidity and three days | Animated weather and temperature |
+| Stargazing score | Best hour, cloud, Moon, dark hours and planets | A score out of 100 for tonight |
+| Meteor showers | Peak date, rate, Moon and when to look | Where the meteors come from |
+| Aurora watch | Tonight's Kp, what you need and the next 24 hours | Northern or southern lights |
 
 Pick one view or let them rotate. The left screen can stay a space clock instead.
 
@@ -28,6 +32,12 @@ Deep Space, Mission Control, Brass Orrery and Star Chart. Each has its own clock
 Venus and Mercury show their real phase and Saturn its real ring tilt. Surface details are drawings, not live pictures.
 
 Also: full color, amber or night red, 12 or 24 hour time, night mode and screen alignment.
+
+## About the forecasts
+
+- **Stargazing score** is Astro Clock's own estimate from the cloud, rain and humidity forecast and the Moon. It does not know about city lights.
+- **Meteor rates** are the best case under a very dark sky. Expect to see fewer.
+- **Aurora watch** compares NOAA's Kp forecast with your distance from the magnetic pole. It is a rough guide, and cloud can still hide the show.
 
 ## Parts
 
@@ -71,6 +81,6 @@ The first pass prediction can take a few minutes.
 
 ## Data and credits
 
-Orbit data from [CelesTrak](https://celestrak.org/). Satellite math by [Hopperpop's SGP4 library](https://github.com/Hopperpop/Sgp4-Library) (MIT, in `lib/Sgp4`). Sun, Moon and planets follow Paul Schlyter's published formulas. Weather from [Open-Meteo](https://open-meteo.com/), place search from [OpenStreetMap](https://www.openstreetmap.org/copyright). Your location is sent to the weather and search services.
+Orbit data from [CelesTrak](https://celestrak.org/). Satellite math by [Hopperpop's SGP4 library](https://github.com/Hopperpop/Sgp4-Library) (MIT, in `lib/Sgp4`). Sun, Moon and planets follow Paul Schlyter's published formulas. Weather from [Open-Meteo](https://open-meteo.com/), space weather from [NOAA SWPC](https://www.swpc.noaa.gov/), meteor shower figures from the [International Meteor Organization](https://www.imo.net/), place search from [OpenStreetMap](https://www.openstreetmap.org/copyright). Your location is sent to the weather and search services.
 
 Created by John Christensen ([@Tikishark777](https://github.com/Tikishark777)), [MIT license](LICENSE). The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The TikiShark clock case is my own design.

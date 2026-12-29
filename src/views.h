@@ -7,10 +7,12 @@
 #include <Fonts/FreeSansBold24pt7b.h>
 #include "astro.h"
 #include "sats.h"
+#include "sky.h"
 #include "band_canvas.h"
 
 // Rotate keeps the number 4 so that settings saved by 1.0 still mean the same.
-enum View { VIEW_RADAR, VIEW_PASS, VIEW_MOON, VIEW_PLANETS, VIEW_ROTATE, VIEW_SUN, VIEW_CLOSEUP, VIEW_END };
+enum View { VIEW_RADAR, VIEW_PASS, VIEW_MOON, VIEW_PLANETS, VIEW_ROTATE, VIEW_SUN, VIEW_CLOSEUP,
+            VIEW_WEATHER, VIEW_STARS, VIEW_METEORS, VIEW_AURORA, VIEW_END };
 static constexpr int ALL_VIEWS = ((1 << VIEW_END) - 1) & ~(1 << VIEW_ROTATE);
 enum Theme { THEME_SPACE, THEME_MISSION, THEME_BRASS, THEME_CHART, THEME_COUNT };
 
@@ -35,6 +37,11 @@ struct Frame {
   int clouds = -1;
   bool lookUp = false;
   char address[24] = "";
+  Weather wx;
+  Night night;
+  int upTonight = 0;             // planets above the horizon at the best hour, one bit each
+  Meteors meteor;
+  Aurora aurora;
   int planet = astro::VENUS;     // the one shown close up
   time_t planetRise = 0, planetSet = 0;
   // Worked out once a minute.
@@ -338,6 +345,10 @@ static void row(Adafruit_GFX &t, int y, const char *label, const char *value, in
   t.setTextSize(1);
 }
 static void sunLeft(Adafruit_GFX &t, const Frame &f);
+static void weatherLeft(Adafruit_GFX &t, const Frame &f);
+static void scoreLeft(Adafruit_GFX &t, const Frame &f);
+static void meteorLeft(Adafruit_GFX &t, const Frame &f);
+static void auroraLeft(Adafruit_GFX &t, const Frame &f);
 static void planetLeft(Adafruit_GFX &t, const Frame &f);
 static void drawLeft(Adafruit_GFX &t, int view, const Frame &f) {
   char a[48], b[32];
@@ -389,6 +400,14 @@ static void drawLeft(Adafruit_GFX &t, int view, const Frame &f) {
     sunLeft(t, f);
   } else if (view == VIEW_CLOSEUP) {
     planetLeft(t, f);
+  } else if (view == VIEW_WEATHER) {
+    weatherLeft(t, f);
+  } else if (view == VIEW_STARS) {
+    scoreLeft(t, f);
+  } else if (view == VIEW_METEORS) {
+    meteorLeft(t, f);
+  } else if (view == VIEW_AURORA) {
+    auroraLeft(t, f);
   } else {
     leftFrame(t, f, "PLANETS UP NOW");
     int y = 102, shown = 0;
@@ -543,6 +562,8 @@ static void drawCloseup(Adafruit_GFX &t, const Frame &f) {
   center(t, name, 228, &FreeSansBold9pt7b, INK);
 }
 
+#include "views_sky.h"
+
 // ==== Right screen ====
 // The whole sky seen from below: centre is straight up, the rim is the horizon.
 static void skyPoint(double el, double az, int &x, int &y) {
@@ -680,6 +701,10 @@ static void drawRight(Adafruit_GFX &t, int view, const Frame &f) {
   else if (view == VIEW_MOON) drawMoon(t, f);
   else if (view == VIEW_SUN) drawSun(t, f);
   else if (view == VIEW_CLOSEUP) drawCloseup(t, f);
+  else if (view == VIEW_WEATHER) drawWeather(t, f);
+  else if (view == VIEW_STARS) drawScore(t, f);
+  else if (view == VIEW_METEORS) drawMeteors(t, f);
+  else if (view == VIEW_AURORA) drawAurora(t, f);
   else drawPlanets(t, f);
   if (f.lookUp) {
     const bool on = !f.ms || (f.ms / 600) % 2 == 0;

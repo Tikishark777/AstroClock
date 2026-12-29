@@ -1,8 +1,9 @@
 /*
- * Astro Clock v1.1.0 - satellites, Moon, planets and a clock on two round screens.
+ * Astro Clock v0.9.0 - satellites, Moon, planets, sky forecasts and a clock on two round screens.
  * John Christensen (@Tikishark777). MIT License.
  * Pin layout follows GulfCoastMaker's SkyOrb.
- * Data: CelesTrak orbit data, Open-Meteo forecasts, OpenStreetMap place search.
+ * Data: CelesTrak orbit data, Open-Meteo forecasts,
+ * NOAA space weather, OpenStreetMap place search.
  */
 #include <Arduino.h>
 #include <WiFi.h>
@@ -22,8 +23,8 @@
 #include "views.h"
 #include "web_ui.h"
 
-static const char VERSION[] = "1.1.0";
-static const char AGENT[] = "AstroClock/1.1.0 (+https://github.com/Tikishark777/AstroClock)";
+static const char VERSION[] = "0.9.0";
+static const char AGENT[] = "AstroClock/0.9.0 (+https://github.com/Tikishark777/AstroClock)";
 
 struct Settings {
   String site = "Seattle, WA", ssid, password;
@@ -32,6 +33,7 @@ struct Settings {
   int theme = THEME_SPACE, closeup = 0;  // 0 tours the planets, else one of them
   int leftMode = 0;  // 0 follows the right screen, 1 space clock
   int tzStyle = 0, scheme = 0;
+  int units = 0;     // 0 Fahrenheit and mph, 1 Celsius and km/h
   bool clock24 = false, leadingZero = false, motion = true, lookUp = true;
   int dateStyle = 0;
   uint32_t ownSat = 0;
@@ -52,7 +54,8 @@ static Settings settings;          // changed only by the main loop, under guard
 static Tle tles[MAX_SATS];         // changed by the network task, under guard
 static Pass nextPass;              // the same
 static bool passReady = false;
-static int clouds = -1;
+static Weather weather;           // changed by the network task, under guard
+static KpForecast kpForecast;     // the same
 static volatile uint32_t orbitVersion = 1;
 static String zoneName = "";
 static int zoneOffset = 0;
@@ -191,7 +194,7 @@ static void savePrefs() {
   prefs.putDouble("lat", s.lat); prefs.putDouble("lon", s.lon);
   prefs.putInt("view", s.view); prefs.putInt("rotation", s.rotation); prefs.putInt("period", s.rotateSeconds);
   prefs.putInt("left", s.leftMode); prefs.putInt("scheme", s.scheme); prefs.putInt("date", s.dateStyle);
-  prefs.putInt("theme", s.theme); prefs.putInt("closeup", s.closeup);
+  prefs.putInt("theme", s.theme); prefs.putInt("units", s.units); prefs.putInt("views", VIEW_END); prefs.putInt("closeup", s.closeup);
   prefs.putBool("clock24", s.clock24); prefs.putBool("leadzero", s.leadingZero); prefs.putBool("motion", s.motion);
   prefs.putBool("lookup", s.lookUp); prefs.putUInt("ownsat", s.ownSat); prefs.putString("ownname", s.ownName);
   prefs.putBool("night", s.nightOn); prefs.putInt("nstart", s.nightStart); prefs.putInt("nend", s.nightEnd);
@@ -211,7 +214,11 @@ static void loadPrefs() {
   s.rotation = prefs.getInt("rotation", s.rotation) & ALL_VIEWS;
   // Coming from 1.0, add the new Sun and close-up screens to the rotation.
   if (!prefs.isKey("theme")) s.rotation |= (1 << VIEW_SUN) | (1 << VIEW_CLOSEUP);
+  // Switch on any screens added since these settings were saved.
+  if (prefs.isKey("theme"))
+    for (int v = prefs.getInt("views", VIEW_WEATHER); v < VIEW_END; v++) s.rotation |= 1 << v;
   s.theme = constrain(prefs.getInt("theme", 0), 0, THEME_COUNT - 1);
+  s.units = constrain(prefs.getInt("units", 0), 0, 1);
   s.closeup = constrain(prefs.getInt("closeup", 0), 0, 5);
   s.rotateSeconds = constrain(prefs.getInt("period", 20), 10, 60);
   s.leftMode = constrain(prefs.getInt("left", 0), 0, 1); s.scheme = constrain(prefs.getInt("scheme", 0), 0, 2);
@@ -300,20 +307,78 @@ static int fetchTle(int i, const Settings &s) {  // 1 got it, 0 refused, -1 not 
 static bool fetchWeather() {
   const Settings s = snapshot();
   JsonDocument doc;
-  if (!getJson("https://api.open-meteo.com/v1/forecast?latitude=" + String(s.lat, 5) + "&longitude=" + String(s.lon, 5) +
-               "&current=cloud_cover&timezone=auto", doc))
-    return false;
+  String url = "https://api.open-meteo.com/v1/forecast?latitude=" + String(s.lat, 5) + "&longitude=" + String(s.lon, 5) +
+               "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,cloud_cover,"
+               "wind_speed_10m,wind_direction_10m,is_day"
+               "&hourly=cloud_cover,precipitation_probability,relative_humidity_2m&forecast_hours=36"
+               "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max&forecast_days=4"
+               "&timeformat=unixtime&timezone=auto";
+  if (!s.units) url += "&temperature_unit=fahrenheit&wind_speed_unit=mph";
+  if (!getJson(url, doc) || doc["current"]["temperature_2m"].isNull()) return false;
+  static Weather w;
+  w = Weather();
+  w.ok = true;
+  w.metric = s.units;
+  w.fetched = time(nullptr);
+  JsonObject c = doc["current"];
+  w.temp = c["temperature_2m"] | 0.0f;
+  w.feels = c["apparent_temperature"] | 0.0f;
+  w.humidity = c["relative_humidity_2m"] | 0;
+  w.code = c["weather_code"] | 0;
+  w.cloud = c["cloud_cover"] | 0;
+  w.wind = c["wind_speed_10m"] | 0.0f;
+  w.windDir = c["wind_direction_10m"] | 0;
+  w.isDay = (c["is_day"] | 1) == 1;
+  JsonObject h = doc["hourly"], d = doc["daily"];
+  w.hours = min((int)h["time"].size(), WX_HOURS);
+  for (int i = 0; i < w.hours; i++) {
+    w.hTime[i] = h["time"][i] | 0UL;
+    w.hCloud[i] = h["cloud_cover"][i] | 100;
+    w.hRain[i] = h["precipitation_probability"][i] | 0;
+    w.hHumid[i] = h["relative_humidity_2m"][i] | 0;
+  }
+  w.days = min((int)d["time"].size(), WX_DAYS);
+  for (int i = 0; i < w.days; i++) {
+    w.dTime[i] = d["time"][i] | 0UL;
+    w.high[i] = lroundf(d["temperature_2m_max"][i] | 0.0f);
+    w.low[i] = lroundf(d["temperature_2m_min"][i] | 0.0f);
+    w.dCode[i] = d["weather_code"][i] | 0;
+    w.dRain[i] = d["precipitation_probability_max"][i] | 0;
+  }
   const String zone = doc["timezone"] | "";
   const int offset = doc["utc_offset_seconds"] | 0;
   xSemaphoreTake(guard, portMAX_DELAY);
-  if (s.lat == settings.lat && s.lon == settings.lon) {
-    clouds = doc["current"]["cloud_cover"] | -1;
+  if (s.lat == settings.lat && s.lon == settings.lon && s.units == settings.units) {
+    weather = w;
     if (zone.length() && (zone != zoneName || offset != zoneOffset)) {
       zoneName = zone;
       zoneOffset = offset;
       zoneChanged = true;
     }
   }
+  xSemaphoreGive(guard);
+  redraw = true;
+  return true;
+}
+// NOAA's planetary K index, observed and forecast, in three hour steps.
+static bool fetchKp() {
+  JsonDocument doc, filter;
+  filter[0]["time_tag"] = true;
+  filter[0]["kp"] = true;
+  if (!getJson("https://services.swpc.noaa.gov/products/noaa-planetary-k-index-forecast.json", doc, &filter)) return false;
+  static KpForecast k;
+  k = KpForecast();
+  const time_t now = time(nullptr);
+  k.fetched = now;
+  for (JsonObject row : doc.as<JsonArray>()) {
+    const time_t start = utcTime(row["time_tag"] | "");
+    if (!start || start + 3 * 3600 <= now || k.count >= KP_SLOTS) continue;
+    k.start[k.count] = start;
+    k.kp[k.count++] = row["kp"] | 0.0f;
+  }
+  if (!k.count) return false;
+  xSemaphoreTake(guard, portMAX_DELAY);
+  kpForecast = k;
   xSemaphoreGive(guard);
   redraw = true;
   return true;
@@ -349,17 +414,18 @@ static void findPasses() {
 }
 // Runs beside the main loop, so the screens and settings page never wait.
 static void networkTask(void *) {
-  uint32_t weatherNext = 0, tleNext[MAX_SATS] = {};
+  uint32_t weatherNext = 0, kpNext = 0, tleNext[MAX_SATS] = {};
   for (;;) {
     if (fetchWanted) {
       fetchWanted = false;
-      weatherNext = millis();
+      weatherNext = kpNext = millis();
     }
     const time_t now = time(nullptr);
     if (now > 1700000000) {
       if (WiFi.status() == WL_CONNECTED) {
         if ((int32_t)(millis() - weatherNext) >= 0)
           weatherNext = millis() + (fetchWeather() ? 30UL : 3UL) * 60000UL;
+        if ((int32_t)(millis() - kpNext) >= 0) kpNext = millis() + (fetchKp() ? 30UL : 5UL) * 60000UL;
         const Settings s = snapshot();
         for (int i = 0; i < MAX_SATS; i++) {
           if (!satId(s, i)) continue;
@@ -483,7 +549,7 @@ static void sendState() {
   d["network"] = online ? WiFi.SSID() : String(""); d["locked"] = pagePassword.length() > 0;
   d["siteName"] = s.site; d["lat"] = s.lat; d["lon"] = s.lon;
   d["view"] = s.view; d["rotation"] = s.rotation; d["rotateSeconds"] = s.rotateSeconds; d["leftMode"] = s.leftMode;
-  d["scheme"] = s.scheme; d["theme"] = s.theme; d["closeup"] = s.closeup; d["dateStyle"] = s.dateStyle; d["clock24"] = s.clock24; d["leadingZero"] = s.leadingZero;
+  d["scheme"] = s.scheme; d["theme"] = s.theme; d["units"] = s.units; d["closeup"] = s.closeup; d["dateStyle"] = s.dateStyle; d["clock24"] = s.clock24; d["leadingZero"] = s.leadingZero;
   d["motion"] = s.motion; d["lookUp"] = s.lookUp;
   d["ownSat"] = s.ownSat ? String(s.ownSat) : String(""); d["ownName"] = s.ownName;
   d["nightOn"] = s.nightOn; d["nightStart"] = hhmm(s.nightStart); d["nightEnd"] = hhmm(s.nightEnd);
@@ -534,6 +600,7 @@ static void saveSettings() {
   }
   s.view = pick("view", s.view, 0, VIEW_END - 1);
   s.theme = pick("theme", s.theme, 0, THEME_COUNT - 1);
+  s.units = pick("units", s.units, 0, 1);
   s.closeup = pick("closeup", s.closeup, 0, 5);
   s.rotation = pick("rotation", s.rotation, 0, (1 << VIEW_END) - 1) & ALL_VIEWS;
   if (s.view == VIEW_ROTATE && !s.rotation) { fail("Tick at least one view to rotate"); return; }
@@ -551,13 +618,15 @@ static void saveSettings() {
   const bool newSat = s.ownSat != before.ownSat || s.ownName != before.ownName;
   xSemaphoreTake(guard, portMAX_DELAY);
   settings = s;
-  if (moved) { zoneName = ""; zoneOffset = 0; zoneChanged = true; clouds = -1; }
+  if (moved) { zoneName = ""; zoneOffset = 0; zoneChanged = true; }
+  if (moved || s.units != before.units) weather = Weather();
   if (moved || newSat) { nextPass = Pass(); passReady = false; }
   if (newSat) { tles[BUILT_IN] = Tle(); orbitVersion++; }
   orbitVersion++;
   xSemaphoreGive(guard);
   savePrefs();
-  if (moved || newSat) { fetchWanted = passWanted = true; }
+  if (moved || newSat) passWanted = true;
+  if (moved || newSat || s.units != before.units) fetchWanted = true;
   redraw = true;
   done("Saved. No restart needed.");
 }
@@ -679,7 +748,10 @@ static void oneEvent(Frame &f, int which) {
 static void updateScreens() {
   static uint32_t lastLeft = 0, lastRight = 0, lastSecond = 0, lastOnline = 0, slowAt = 0, eventsAt = 0, satAt = 0, seenOrbits = 0;
   static int due = 6;  // next rise/set/phase figure to work out
-  static double atLat = 999, atLon = 999;
+  static uint32_t skyAt = 0;
+  static int skyDue = 3;  // stargazing, meteors, aurora
+  static double atLat = 999, atLon = 999, metLat = 999, metLon = 999;
+  static uint32_t metAt = 0;
   static int lastView = -1;
   static bool setupShown = false;
   useTheme(THEME_SPACE);  // until settings and time are known
@@ -732,7 +804,6 @@ static void updateScreens() {
     memcpy(ages, tles, sizeof(ages));
     f.pass = nextPass;
     f.passReady = passReady;
-    f.clouds = clouds;
     xSemaphoreGive(guard);
     const bool dark = astro::position(astro::SUN, now, s.lat, s.lon).alt < -6;
     for (int i = 0; i < MAX_SATS; i++) {
@@ -779,6 +850,20 @@ static void updateScreens() {
   useTheme(theme);
   f.look.theme = theme;
   if (haveTime) {
+    xSemaphoreTake(guard, portMAX_DELAY);
+    f.wx = weather;
+    static KpForecast kp;
+    kp = kpForecast;
+    xSemaphoreGive(guard);
+    f.clouds = f.wx.ok && now - f.wx.fetched < 3 * 3600 ? f.wx.cloud : -1;
+    // The sky forecasts are redone each minute, or at once when new data lands.
+    static time_t wxSeen = 0, kpSeen = 0;
+    if (!skyAt || ms - skyAt >= 60000UL || wxSeen != f.wx.fetched || kpSeen != kp.fetched || s.lat != atLat || s.lon != atLon) {
+      skyAt = ms ? ms : 1;
+      wxSeen = f.wx.fetched;
+      kpSeen = kp.fetched;
+      skyDue = 0;
+    }
     const bool moved = s.lat != atLat || s.lon != atLon;
     if (moved || !slowAt || ms - slowAt >= 60000UL) {
       slowAt = ms ? ms : 1;
@@ -790,7 +875,23 @@ static void updateScreens() {
       due = 0;
       planetDue = 2;
     }
-    if (due < 6) {
+    if (skyDue < 3) {  // one per pass of the loop, so the screens keep moving
+      if (skyDue == 0) {
+        f.night = rateNight(f.wx, now, s.lat, s.lon);
+        f.upTonight = 0;
+        for (int i = astro::MERCURY; f.night.dark && i < astro::BODY_COUNT; i++)
+          if (astro::position((astro::Body)i, f.night.best, s.lat, s.lon).alt > 10) f.upTonight |= 1 << i;
+      } else if (skyDue == 1) {
+        if (f.meteor.which < 0 || now - f.meteor.peak > 18 * 3600 || s.lat != metLat || s.lon != metLon || ms - metAt >= 3600000UL) {
+          f.meteor = nextShower(now, s.lat, s.lon);
+          metAt = ms; metLat = s.lat; metLon = s.lon;
+        }
+      } else {
+        f.aurora = readAurora(kp, now, s.lat, s.lon);
+        redraw = true;
+      }
+      skyDue++;
+    } else if (due < 6) {
       oneEvent(f, due++);
       if (due == 6) redraw = true;
     } else if (planetDue) {
@@ -800,8 +901,8 @@ static void updateScreens() {
     }
   }
   const bool live = view == VIEW_RADAR || view == VIEW_PASS || f.lookUp;
-  const bool heavy = view == VIEW_SUN || view == VIEW_CLOSEUP;
-  const uint32_t every = !s.motion ? (live ? 1000UL : 20000UL) : (view == VIEW_PASS || f.lookUp) ? 200UL : heavy ? 500UL : 300UL;
+  const bool heavy = view == VIEW_SUN || view == VIEW_CLOSEUP || view == VIEW_AURORA;
+  const uint32_t every = !s.motion ? (live ? 1000UL : 20000UL) : (view == VIEW_PASS || view == VIEW_METEORS || f.lookUp) ? 200UL : heavy ? 500UL : 300UL;
   const bool drawRightNow = force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
   const bool ticking = (s.leftMode == 0 && (view == VIEW_PASS || view == VIEW_RADAR)) ||
                        (s.leftMode == 1 && (theme == THEME_MISSION || theme == THEME_BRASS));
