@@ -1,19 +1,6 @@
 #pragma once
 // The weather, stargazing, meteor shower and aurora screens. Included by views.h.
 
-// Each theme frames its pictures in its own way.
-static void themeRim(Adafruit_GFX &t) {
-  if (THEME == THEME_BRASS) brassRim(t);
-  else if (THEME == THEME_CHART) chartRim(t);
-  else if (THEME == THEME_MISSION) {
-    for (int k = 0; k < 4; k++)
-      for (int w = 0; w < 3; w++)
-        for (int d = -24; d <= 24; d++) {
-          const float a = (0.125f + k * 0.25f) * 2 * PI + d * 0.012f;
-          t.drawPixel(120 + lroundf(sinf(a) * (115 - w)), 120 - lroundf(cosf(a) * (115 - w)), CYAN);
-        }
-  }
-}
 static void bigDegrees(Adafruit_GFX &t, int value, int y, const GFXfont *font, uint16_t color, int cx = 120, int ring = 5) {
   char b[12];
   snprintf(b, sizeof(b), "%d", value);
@@ -38,8 +25,10 @@ static void cloudShape(Adafruit_GFX &t, int x, int y, int grow, uint16_t c) {
 }
 static void cloud(Adafruit_GFX &t, int x, int y, bool dim) {
   uint16_t edge, fill;
-  if (THEME == THEME_MISSION) { edge = CYAN; fill = blend(SKY, CYAN, dim ? 0.22f : 0.08f); }
-  else if (THEME == THEME_BRASS) { edge = GOLD; fill = blend(SKY, GOLD, dim ? 0.3f : 0.55f); }
+  if (THEME == THEME_HUD) { edge = CYAN; fill = blend(SKY, CYAN, dim ? 0.22f : 0.08f); }
+  else if (THEME == THEME_ATLAS) { edge = GOLD; fill = blend(SKY, GOLD, dim ? 0.3f : 0.5f); }
+  else if (THEME == THEME_MINIMAL) { edge = INK; fill = blend(SKY, INK, dim ? 0.35f : 0.1f); }
+  else if (THEME == THEME_PROGRAM) { edge = INK; fill = blend(SKY, INK, dim ? 0.3f : 0.08f); }
   else if (THEME == THEME_CHART) { edge = INK; fill = blend(SKY, INK, dim ? 0.3f : 0.08f); }
   else { edge = rgb(120, 134, 168); fill = dim ? rgb(150, 160, 186) : rgb(224, 230, 244); }
   cloudShape(t, x, y, 2, edge);
@@ -52,9 +41,9 @@ static void sunShape(Adafruit_GFX &t, int x, int y, int r, uint32_t ms) {
     for (int w = 0; w < 2; w++)
       t.drawLine(x + lroundf(cosf(a) * (r + 6)) + w, y + lroundf(sinf(a) * (r + 6)), x + lroundf(cosf(a) * (r + 15)) + w, y + lroundf(sinf(a) * (r + 15)), GOLD);
   }
-  if (THEME == THEME_MISSION) { t.drawCircle(x, y, r, GOLD); t.drawCircle(x, y, r - 1, GOLD); t.fillCircle(x, y, 4, GOLD); }
+  if (THEME == THEME_HUD || THEME == THEME_MINIMAL) { t.drawCircle(x, y, r, GOLD); t.drawCircle(x, y, r - 1, GOLD); t.fillCircle(x, y, 4, GOLD); }
   else t.fillCircle(x, y, r, GOLD);
-  if (THEME == THEME_CHART || THEME == THEME_BRASS) t.drawCircle(x, y, r + 1, INK);
+  if (lightTheme(THEME) || THEME == THEME_ATLAS) t.drawCircle(x, y, r + 1, INK);
 }
 static void weatherIcon(Adafruit_GFX &t, const Frame &f, Sky sky, int x, int y) {
   const bool night = !f.wx.isDay;
@@ -103,7 +92,7 @@ static void drawWeather(Adafruit_GFX &t, const Frame &f) {
   const Sky sky = skyOf(f.wx.code);
   weatherIcon(t, f, sky, 120, 78);
   bigDegrees(t, lroundf(f.wx.temp), 172, &FreeSansBold24pt7b, INK);
-  center(t, SKY_WORDS[sky], 196, &FreeSansBold9pt7b, GOLD);
+  center(t, SKY_WORDS[sky], 196, titleFont(), GOLD);
 }
 static void weatherLeft(Adafruit_GFX &t, const Frame &f) {
   char a[32];
@@ -139,7 +128,7 @@ static void arcPoint(float share, float r, int &x, int &y) {
 }
 static void drawScore(Adafruit_GFX &t, const Frame &f) {
   stars(t, f.ms);
-  if (THEME == THEME_CHART) chartRim(t);
+  themeRim(t);
   if (!f.night.ok) { center(t, "Waiting for forecast", 124, nullptr, MUTED); return; }
   if (!f.night.dark) {
     center(t, "No dark sky", 116, &FreeSansBold9pt7b, GOLD);
@@ -149,27 +138,33 @@ static void drawScore(Adafruit_GFX &t, const Frame &f) {
   const int s = f.night.score;
   const uint16_t tone = s >= 60 ? GREEN : s >= 40 ? GOLD : RED;
   int x, y, px, py;
-  if (THEME == THEME_MISSION) {  // a segmented readout
+  if (THEME == THEME_HUD) {  // a segmented readout
     for (int i = 0; i < 30; i++)
       for (int w = 0; w < 4; w++) {
         const float share = (i + w * 0.2f) / 30.0f;
-        arcPoint(share, 90, x, y);
-        arcPoint(share, 106, px, py);
+        arcPoint(share, 88, x, y);
+        arcPoint(share, 103, px, py);
         t.drawLine(x, y, px, py, i * 100 < s * 30 ? tone : RING);
       }
-  } else if (THEME == THEME_BRASS || THEME == THEME_CHART) {  // a dial and needle
+  } else if (THEME == THEME_MINIMAL) {  // one fine line
+    for (int i = 0; i <= 540; i++) {
+      arcPoint(i / 540.0f, 100, x, y);
+      if (i <= s * 27 / 5) t.fillCircle(x, y, 2, INK);
+      else t.drawPixel(x, y, RING);
+    }
+  } else if (THEME == THEME_ATLAS || lightTheme(THEME)) {  // a dial and needle
     for (int i = 0; i <= 50; i++) {
-      arcPoint(i / 50.0f, i % 5 ? 101 : 94, x, y);
-      arcPoint(i / 50.0f, 107, px, py);
+      arcPoint(i / 50.0f, i % 5 ? 97 : 90, x, y);
+      arcPoint(i / 50.0f, 102, px, py);
       t.drawLine(x, y, px, py, i % 5 ? MUTED : INK);
     }
     for (int i = 0; i < 200; i++) {
-      arcPoint(i / 200.0f, 110, x, y);
+      arcPoint(i / 200.0f, 105, x, y);
       t.fillCircle(x, y, 1, i < 80 ? RED : i < 120 ? GOLD : GREEN);
     }
-    arcPoint(s / 100.0f, 90, x, y);
+    arcPoint(s / 100.0f, 86, x, y);
     arcPoint(s / 100.0f, 62, px, py);
-    for (int w = -2; w <= 2; w++) t.drawLine(px + w, py, x, y, THEME == THEME_BRASS ? GOLD : INK);
+    for (int w = -2; w <= 2; w++) t.drawLine(px + w, py, x, y, THEME == THEME_ATLAS ? GOLD : INK);
   } else {  // a glowing arc
     for (int i = 0; i <= 270; i++) {
       arcPoint(i / 270.0f, 100, x, y);
@@ -270,19 +265,19 @@ static void meteorLeft(Adafruit_GFX &t, const Frame &f) {
   leftFrame(t, f, "METEORS");
   if (f.meteor.which < 0) return;
   const Shower &s = SHOWERS[f.meteor.which];
-  center(t, s.name, 121, &FreeSansBold9pt7b, INK);
+  center(t, s.name, 118, &FreeSansBold9pt7b, INK);
   struct tm p;
   localtime_r(&f.meteor.peak, &p);
-  strftime(a, sizeof(a), "%b %e", &p); row(t, 128, "PEAK", a);
-  snprintf(a, sizeof(a), "%d / hour", s.rate); row(t, 147, "UP TO", a);
-  snprintf(a, sizeof(a), "%d%% lit", f.meteor.moonLit); row(t, 166, "MOON", a);
-  if (f.meteor.best) { shortTime(b, sizeof(b), f.meteor.best, f.look); row(t, 185, "LOOK", b); }
-  else center(t, "Too low for you to see well", 196, nullptr, MUTED);
+  strftime(a, sizeof(a), "%b %e", &p); row(t, 125, "PEAK", a);
+  snprintf(a, sizeof(a), "%d / hour", s.rate); row(t, 143, "UP TO", a);
+  snprintf(a, sizeof(a), "%d%% lit", f.meteor.moonLit); row(t, 161, "MOON", a);
+  if (f.meteor.best) { shortTime(b, sizeof(b), f.meteor.best, f.look); row(t, 179, "LOOK", b, 42); }
+  else center(t, "Too low for you to see well", 190, nullptr, MUTED);
   double alt, az;
   skyPlace(s.ra, s.dec, f.now, f.lat, f.lon, alt, az);
   if (alt > 0) snprintf(a, sizeof(a), "Radiant %s, %.0f up", astro::compass(az), alt);
   else strlcpy(a, "Radiant not up yet", sizeof(a));
-  center(t, a, 214, nullptr, CYAN);
+  center(t, a, 202, nullptr, CYAN);
 }
 
 // ---- Aurora ----
@@ -299,9 +294,9 @@ static void drawAurora(Adafruit_GFX &t, const Frame &f) {
   const float time = (f.ms % 600000UL) / 1000.0f;
   const float kp = max(f.aurora.peak, f.aurora.now);
   const float glow = f.aurora.chance == 2 ? 1.0f : f.aurora.chance == 1 ? 0.75f : 0.45f;
-  const uint16_t low = THEME == THEME_CHART ? rgb(20, 130, 90) : THEME == THEME_BRASS ? rgb(120, 220, 170) : rgb(60, 255, 140);
-  const uint16_t top = THEME == THEME_CHART ? rgb(110, 60, 140) : rgb(170, 80, 220);
-  const int step = THEME == THEME_CHART || THEME == THEME_MISSION ? 4 : 2;  // inked or scan lines
+  const uint16_t low = lightTheme(THEME) ? rgb(20, 130, 90) : THEME == THEME_MINIMAL ? rgb(210, 210, 210) : rgb(60, 255, 140);
+  const uint16_t top = lightTheme(THEME) ? rgb(110, 60, 140) : THEME == THEME_MINIMAL ? rgb(90, 90, 90) : rgb(170, 80, 220);
+  const int step = lightTheme(THEME) || THEME == THEME_HUD || THEME == THEME_MINIMAL ? 4 : 2;  // inked or scan lines
   for (int x = 0; x < 240; x += step) {
     const int base = 158 + lroundf(sinf(x * 0.035f + time * 0.3f) * 14 + sinf(x * 0.09f - time * 0.5f) * 5);
     const int tall = 18 + lroundf((kp * 9 + 12) * grain(x / 17.0f + time * 0.35f, time * 0.2f));
@@ -309,11 +304,11 @@ static void drawAurora(Adafruit_GFX &t, const Frame &f) {
       const float up = k / 8.0f;
       const uint16_t c = blend(SKY, blend(low, top, up), glow * (1.0f - up * 0.8f));
       const int y = base - (k + 1) * tall / 8;
-      t.fillRect(x, y, THEME == THEME_SPACE || THEME == THEME_BRASS ? 2 : 1, tall / 8 + 1, c);
+      t.fillRect(x, y, step == 2 ? 2 : 1, tall / 8 + 1, c);
     }
   }
   // The land under the glow.
-  const uint16_t land = THEME == THEME_CHART ? INK : THEME == THEME_BRASS ? rgb(14, 8, 4) : rgb(0, 0, 0);
+  const uint16_t land = lightTheme(THEME) ? INK : rgb(0, 0, 0);
   for (int x = 0; x < 240; x += 2) {
     const int h = 176 + lroundf(grain(x / 26.0f, 3) * 14) - (x % 14 == 0 ? 8 : 0);
     t.fillRect(x, h, 2, 240 - h, land);
@@ -323,7 +318,7 @@ static void drawAurora(Adafruit_GFX &t, const Frame &f) {
   snprintf(b, sizeof(b), "Kp %.1f", f.aurora.now);
   center(t, b, 55, &FreeSansBold12pt7b, INK);
   center(t, "NOW", 70, nullptr, MUTED);
-  center(t, chanceWord(f), 207, &FreeSansBold9pt7b, THEME == THEME_CHART ? SKY : GOLD);
+  center(t, chanceWord(f), 207, &FreeSansBold9pt7b, lightTheme(THEME) ? SKY : GOLD);
 }
 static void auroraLeft(Adafruit_GFX &t, const Frame &f) {
   char a[32], b[16];

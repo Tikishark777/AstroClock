@@ -193,3 +193,93 @@ static Aurora readAurora(const KpForecast &k, time_t now, double lat, double lon
   a.chance = a.dark ? auroraChance(a.peak, mag) : 0;
   return a;
 }
+
+// ---- Constellations ----
+#include "star_data.h"
+struct SkyMap {
+  int figure = -1;
+  bool later = false;        // the sky shown is for after dark, not for now
+  time_t when = 0;
+  double alt = 0, az = 0;    // middle of the figure
+  int visible = 0;           // how many figures are well up
+};
+// The middle of a figure, as a point on the star sphere.
+static void figureCentre(const Figure &g, double &ra, double &dec) {
+  double x = 0, y = 0, z = 0;
+  for (int i = g.star; i < g.star + g.stars; i++) {
+    const double a = STARS[i].ra / 100.0 * astro::D2R, d = STARS[i].dec / 100.0 * astro::D2R;
+    x += cos(d) * cos(a); y += cos(d) * sin(a); z += sin(d);
+  }
+  ra = astro::wrap360(atan2(y, x) * astro::R2D);
+  dec = atan2(z, hypot(x, y)) * astro::R2D;
+}
+// Picks a figure that is well up, now or else after dark. turn steps through them.
+static SkyMap chooseFigure(time_t now, double lat, double lon, int turn) {
+  SkyMap m;
+  m.when = now;
+  for (int h = 0; h < 24 && astro::position(astro::SUN, m.when, lat, lon).alt > -6; h++) {
+    m.when = (now / 1800 + 1 + h * 2) * 1800;
+    m.later = true;
+  }
+  int up[FIGURE_COUNT];
+  for (const double floor : {30.0, 10.0}) {
+    m.visible = 0;
+    for (int i = 0; i < FIGURE_COUNT; i++) {
+      double ra, dec, alt, az;
+      figureCentre(FIGURES[i], ra, dec);
+      skyPlace(ra, dec, m.when, lat, lon, alt, az);
+      if (alt >= floor) up[m.visible++] = i;
+    }
+    if (m.visible >= 3) break;
+  }
+  if (!m.visible) return m;
+  m.figure = up[((turn % m.visible) + m.visible) % m.visible];
+  double ra, dec;
+  figureCentre(FIGURES[m.figure], ra, dec);
+  skyPlace(ra, dec, m.when, lat, lon, m.alt, m.az);
+  return m;
+}
+
+// ---- The Sun's day ----
+static constexpr int DAY_POINTS = 49;  // every half hour, midnight to midnight
+struct SunDay {
+  time_t midnight = 0;
+  float alt[DAY_POINTS] = {};
+  time_t rise = 0, set = 0, golden = 0, dark = 0;  // today's, golden = start of evening gold
+  time_t next = 0;
+  const char *nextName = "";
+};
+// The next time after from that the Sun crosses the given height.
+static time_t sunCrossing(time_t from, double height, bool up, double lat, double lon, int hours = 36) {
+  double before = astro::position(astro::SUN, from, lat, lon).alt - height;
+  for (int i = 1; i <= hours * 6; i++) {
+    const time_t t = from + i * 600;
+    const double after = astro::position(astro::SUN, t, lat, lon).alt - height;
+    if (up ? (before < 0 && after >= 0) : (before >= 0 && after < 0)) return t - 600 + (time_t)(600.0 * before / (before - after));
+    before = after;
+  }
+  return 0;
+}
+static SunDay sunDay(time_t now, time_t midnight, double lat, double lon) {
+  SunDay d;
+  d.midnight = midnight;
+  for (int i = 0; i < DAY_POINTS; i++) d.alt[i] = astro::position(astro::SUN, midnight + i * 1800, lat, lon).alt;
+  d.rise = sunCrossing(midnight, -0.833, true, lat, lon, 24);
+  d.set = sunCrossing(midnight, -0.833, false, lat, lon, 24);
+  d.golden = sunCrossing(midnight + 43200, 6.0, false, lat, lon, 12);
+  d.dark = sunCrossing(midnight + 43200, -18.0, false, lat, lon, 18);
+  static const struct { double height; bool up; const char *name; } EVENTS[] = {
+      {-0.833, true, "Sunrise"}, {6.0, false, "Golden hour"}, {-0.833, false, "Sunset"}, {-6.0, false, "Dusk"}, {-18.0, false, "Full dark"}, {-6.0, true, "Dawn"}};
+  for (auto &e : EVENTS) {
+    const time_t t = sunCrossing(now, e.height, e.up, lat, lon);
+    if (t && (!d.next || t < d.next)) { d.next = t; d.nextName = e.name; }
+  }
+  return d;
+}
+static const char *sunPhase(double alt, bool rising) {
+  if (alt > 6) return "Daylight";
+  if (alt > -0.833) return rising ? "Sunrise" : "Sunset";
+  if (alt > -6) return rising ? "Dawn" : "Twilight";
+  if (alt > -18) return "Deep twilight";
+  return "Night";
+}

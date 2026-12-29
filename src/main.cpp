@@ -1,5 +1,5 @@
 /*
- * Astro Clock v0.9.0 - satellites, Moon, planets, sky forecasts and a clock on two round screens.
+ * Astro Clock v0.9.1 - satellites, Moon, planets, sky forecasts and a clock on two round screens.
  * John Christensen (@Tikishark777). MIT License.
  * Pin layout follows GulfCoastMaker's SkyOrb.
  * Data: CelesTrak orbit data, Open-Meteo forecasts,
@@ -23,8 +23,8 @@
 #include "views.h"
 #include "web_ui.h"
 
-static const char VERSION[] = "0.9.0";
-static const char AGENT[] = "AstroClock/0.9.0 (+https://github.com/Tikishark777/AstroClock)";
+static const char VERSION[] = "0.9.1";
+static const char AGENT[] = "AstroClock/0.9.1 (+https://github.com/Tikishark777/AstroClock)";
 
 struct Settings {
   String site = "Seattle, WA", ssid, password;
@@ -60,6 +60,7 @@ static volatile uint32_t orbitVersion = 1;
 static String zoneName = "";
 static int zoneOffset = 0;
 static String apPassword, pagePassword;
+static volatile bool downloadingNow = false;
 static volatile bool fetchWanted = true, zoneChanged = false, redraw = true, passWanted = true;
 static bool apMode = false;
 static uint32_t connectedAt = 0;
@@ -244,8 +245,8 @@ static void loadPrefs() {
 
 // ==== Downloads (network task only) ====
 struct Turn {
-  Turn() { xSemaphoreTake(downloading, portMAX_DELAY); }
-  ~Turn() { xSemaphoreGive(downloading); }
+  Turn() { xSemaphoreTake(downloading, portMAX_DELAY); downloadingNow = true; }
+  ~Turn() { downloadingNow = false; xSemaphoreGive(downloading); }
 };
 static bool getJson(const String &url, JsonDocument &doc, JsonDocument *filter = nullptr) {
   if (WiFi.status() != WL_CONNECTED) return false;
@@ -752,6 +753,7 @@ static void updateScreens() {
   static int skyDue = 3;  // stargazing, meteors, aurora
   static double atLat = 999, atLon = 999, metLat = 999, metLon = 999;
   static uint32_t metAt = 0;
+  static double dayLat = 999, dayLon = 999;
   static int lastView = -1;
   static bool setupShown = false;
   useTheme(THEME_SPACE);  // until settings and time are known
@@ -845,10 +847,35 @@ static void updateScreens() {
     planetDue = 2;
     redraw = true;
   }
-  // Coloured tints need dark ground, so the pale chart steps aside for them.
-  const int theme = s.scheme && s.theme == THEME_CHART ? THEME_SPACE : s.theme;
-  useTheme(theme);
+  // Coloured tints need dark ground, so the pale themes step aside for them.
+  const int theme = s.scheme && lightTheme(s.theme) ? THEME_SPACE : s.theme;
+  const float sunAlt = haveTime ? f.body[astro::SUN].alt : -30;
+  struct tm local;
+  localtime_r(&now, &local);
+  useTheme(theme, sunAlt, local.tm_hour < 12);
   f.look.theme = theme;
+  static int figureTurn = 0;
+  static uint32_t figureAt = 0;
+  bool newFigure = false;
+  if (view == VIEW_SKYMAP && (lastView != VIEW_SKYMAP || (s.view == VIEW_SKYMAP && ms - figureAt >= s.rotateSeconds * 1000UL))) {
+    figureTurn++;
+    figureAt = ms;
+    newFigure = true;
+  }
+  if (haveTime && (newFigure || !f.skymap.when || s.lat != atLat || s.lon != atLon)) {
+    f.skymap = chooseFigure(now, s.lat, s.lon, figureTurn);
+    redraw = true;
+  }
+  static int sunOfDay = -1;
+  if (haveTime && ((f.sunday.next && now >= f.sunday.next) || local.tm_yday != sunOfDay || s.lat != dayLat || s.lon != dayLon)) {
+    struct tm day = local;
+    day.tm_hour = day.tm_min = day.tm_sec = 0;
+    day.tm_isdst = -1;
+    f.sunday = sunDay(now, mktime(&day), s.lat, s.lon);
+    dayLat = s.lat; dayLon = s.lon;
+    sunOfDay = local.tm_yday;
+    redraw = true;
+  }
   if (haveTime) {
     xSemaphoreTake(guard, portMAX_DELAY);
     f.wx = weather;
@@ -900,12 +927,24 @@ static void updateScreens() {
       if (!--planetDue) redraw = true;
     }
   }
+  // The Apollo computer shows its lamps for a few seconds as each screen starts.
+  static uint32_t viewAt = 0;
+  static bool lampsShown = false;
+  if (view != lastView) viewAt = ms;
+  f.lampPage = theme == THEME_AGC && (ms - viewAt) % (s.rotateSeconds * 1000UL) < 5000UL;
+  const bool lampFlip = f.lampPage != lampsShown;
+  lampsShown = f.lampPage;
+  f.lamps = (downloadingNow ? LAMP_UPLINK : 0) |
+            (weatherFresh(f) && f.wx.temp <= (f.wx.metric ? 0 : 32) ? LAMP_TEMP : 0) |
+            (WiFi.status() != WL_CONNECTED ? LAMP_NOATT : 0) | (level < 100 ? LAMP_STBY : 0) |
+            (!f.passReady ? LAMP_PROG : 0) | (f.lookUp ? LAMP_ALT : 0) | (!weatherFresh(f) || !f.haveOrbits ? LAMP_OPR : 0) |
+            (f.lead >= 0 && f.sat[f.lead].el > 0 ? LAMP_TRACKER : 0);
   const bool live = view == VIEW_RADAR || view == VIEW_PASS || f.lookUp;
   const bool heavy = view == VIEW_SUN || view == VIEW_CLOSEUP || view == VIEW_AURORA;
   const uint32_t every = !s.motion ? (live ? 1000UL : 20000UL) : (view == VIEW_PASS || view == VIEW_METEORS || f.lookUp) ? 200UL : heavy ? 500UL : 300UL;
-  const bool drawRightNow = force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
-  const bool ticking = (s.leftMode == 0 && (view == VIEW_PASS || view == VIEW_RADAR)) ||
-                       (s.leftMode == 1 && (theme == THEME_MISSION || theme == THEME_BRASS));
+  const bool drawRightNow = lampFlip || force || relight || view != lastView || needSetup != setupShown || (!needSetup && ms - lastRight >= every);
+  const bool ticking = (s.leftMode == 0 && (view == VIEW_PASS || view == VIEW_RADAR || view == VIEW_HORIZON)) ||
+                       theme == THEME_AGC || (s.leftMode == 1 && (theme == THEME_HUD || theme == THEME_MINIMAL));
   const bool drawLeftNow = force || relight || view != lastView ||
                            ((uint32_t)now != lastSecond && (ticking || now % 60 == 0 || ms - lastLeft >= 5000));
   if (!drawRightNow && !drawLeftNow) return;

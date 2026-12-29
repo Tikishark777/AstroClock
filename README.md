@@ -1,6 +1,6 @@
 # Astro Clock
 
-Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Sun, Moon and planets, plus the weather, a stargazing score, meteor showers and an aurora watch.
+Mission control on your desk. Two round screens show the time, the satellites over your head, the next pass you can see, the Sun, Moon and planets, plus the weather, a stargazing score, meteor showers, an aurora watch, constellations and the Sun's day.
 
 It runs on an ESP32 with two round 1.28 inch displays, and you set it up from your phone. There is no app to install and no account to create.
 
@@ -20,6 +20,8 @@ It runs on an ESP32 with two round 1.28 inch displays, and you set it up from yo
 | Stargazing score | Best hour, cloud, Moon, dark hours and planets | A score out of 100 for tonight |
 | Meteor showers | Peak date, rate, Moon and when to look | Where the meteors come from |
 | Aurora watch | Tonight's Kp, what you need and the next 24 hours | Northern or southern lights |
+| Constellations | Which way to face, height and brightest star | A constellation that is well up, now or after dark |
+| Solar Horizon | Countdown, sunrise, golden hour, sunset and full dark | The Sun's path through your day |
 
 Pick one view or let them rotate. The left screen can stay a space clock instead.
 
@@ -27,9 +29,37 @@ It follows the Space Station, Tiangong, Hubble, Envisat, Terra and Landsat 9, pl
 
 ## Themes
 
-Deep Space, Mission Control, Brass Orrery and Star Chart. Each has its own clock face. Amber and night red use Deep Space in place of the pale Star Chart.
+| Theme | Look |
+| --- | --- |
+| Deep Space | Stars on midnight blue |
+| Deep Space HUD | A spacecraft instrument display |
+| Celestial Atlas | Midnight blue and gold with serif lettering |
+| Star Chart | An inked chart on cream |
+| Modern Minimalist | Clean lines and black space |
+| 1960s Space Program | A cream and orange instrument panel |
+| Solar Horizon | Sky colors that follow your sunrise and sunset |
+| Apollo Guidance Computer | The astronauts' display, with VERB, NOUN and three registers |
+
+With amber or night red turned on, the two cream themes switch to Deep Space.
 
 Venus and Mercury show their real phase and Saturn its real ring tilt. Surface details are drawings, not live pictures.
+
+### The Apollo computer
+
+It recreates the look of the display unit. It does not run the original Apollo software. The left screen is the clock (VERB 16 NOUN 36: hours, minutes, seconds). The right screen shows each view as three numbers with labels, after a few seconds of status lamps. Only NOUN 36 follows the real computer; the other noun numbers are decoration.
+
+| Lamp | Lights when |
+| --- | --- |
+| UPLINK ACTY | Data is downloading |
+| TEMP | It is freezing outside |
+| NO ATT | Wi-Fi is not connected |
+| STBY | Night mode is dimming the screens |
+| PROG | Passes are still being worked out |
+| ALT | A satellite you could see is overhead |
+| OPR ERR | Weather or orbit data is missing |
+| TRACKER | A followed satellite is above the horizon |
+
+GIMBAL LOCK and KEY REL are there for show.
 
 Also: full color, amber or night red, 12 or 24 hour time, night mode and screen alignment.
 
@@ -81,6 +111,6 @@ The first pass prediction can take a few minutes.
 
 ## Data and credits
 
-Orbit data from [CelesTrak](https://celestrak.org/). Satellite math by [Hopperpop's SGP4 library](https://github.com/Hopperpop/Sgp4-Library) (MIT, in `lib/Sgp4`). Sun, Moon and planets follow Paul Schlyter's published formulas. Weather from [Open-Meteo](https://open-meteo.com/), space weather from [NOAA SWPC](https://www.swpc.noaa.gov/), meteor shower figures from the [International Meteor Organization](https://www.imo.net/), place search from [OpenStreetMap](https://www.openstreetmap.org/copyright). Your location is sent to the weather and search services.
+Star positions and constellation figures are from [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD 3-Clause, see [THIRD_PARTY.md](THIRD_PARTY.md)). Orbit data from [CelesTrak](https://celestrak.org/). Satellite math by [Hopperpop's SGP4 library](https://github.com/Hopperpop/Sgp4-Library) (MIT, in `lib/Sgp4`). Sun, Moon and planets follow Paul Schlyter's published formulas. Weather from [Open-Meteo](https://open-meteo.com/), space weather from [NOAA SWPC](https://www.swpc.noaa.gov/), meteor shower figures from the [International Meteor Organization](https://www.imo.net/), place search from [OpenStreetMap](https://www.openstreetmap.org/copyright). Your location is sent to the weather and search services.
 
 Created by John Christensen ([@Tikishark777](https://github.com/Tikishark777)), [MIT license](LICENSE). The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The TikiShark clock case is my own design.
