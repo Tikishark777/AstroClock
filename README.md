@@ -77,7 +77,7 @@ Also: full color, amber or night red, 12 or 24 hour time, night mode and screen 
 | --- | --- |
 | [30-pin ESP32 dev board](https://www.amazon.com/dp/B0DF2YJSHN) | ESP-WROOM-32 |
 | [Two GC9A01 round 1.28" displays](https://www.amazon.com/dp/B0B7TFRNN1) | 240 x 240, 7 pin |
-| [30-pin ESP32 GPIO breakout board](https://www.amazon.com/dp/B0BNQ85GF3) | Screw terminals, so no soldering. Needed for the TikiShark case |
+| [30-pin ESP32 GPIO breakout board](https://www.amazon.com/dp/B0BNQ85GF3) | Screw terminals, so no soldering. Needed for the [TikiShark case](https://makerworld.com/en/models/3955491-esp32-dual-display-desk-clock-swappable-faceplate) |
 | Jumper wires or soldered leads | To connect the displays |
 | USB cable | It has to carry data, not just power |
 
@@ -119,8 +119,12 @@ Some screens can blink slightly while animating, most visibly on the Star Chart 
 - Forgot the page password? Hold the BOOT button for five seconds.
 - Never look at the Sun to find anything near it.
 
+## More TikiShark clocks
+
+See [github.com/Tikishark777](https://github.com/Tikishark777) for my clocks, with many more to come.
+
 ## Data and credits
 
 Star positions and constellation figures are from [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn (BSD 3-Clause, see [THIRD_PARTY.md](THIRD_PARTY.md)). Orbit data from [CelesTrak](https://celestrak.org/). Satellite math by [Hopperpop's SGP4 library](https://github.com/Hopperpop/Sgp4-Library) (MIT, in `lib/Sgp4`). Sun, Moon and planets follow Paul Schlyter's published formulas. Weather from [Open-Meteo](https://open-meteo.com/), space weather from [NOAA SWPC](https://www.swpc.noaa.gov/), meteor shower figures from the [International Meteor Organization](https://www.imo.net/), place search from [OpenStreetMap](https://www.openstreetmap.org/copyright). Your location is sent to the weather and search services.
 
-Created by John Christensen ([@Tikishark777](https://github.com/Tikishark777)), [MIT license](LICENSE). The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The TikiShark clock case is my own design.
+Created by John Christensen ([@Tikishark777](https://github.com/Tikishark777)), [MIT license](LICENSE). The wiring layout follows [SkyOrb by GulfCoastMaker](https://github.com/GulfCoastMaker/SkyOrb). The TikiShark clock case is my own design, [free on MakerWorld](https://makerworld.com/en/models/3955491-esp32-dual-display-desk-clock-swappable-faceplate).
